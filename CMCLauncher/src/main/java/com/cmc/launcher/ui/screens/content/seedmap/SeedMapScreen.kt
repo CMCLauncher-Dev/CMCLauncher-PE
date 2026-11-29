@@ -96,9 +96,10 @@ fun SeedMapScreen(
                                 onClick = viewModel::resetCenter
                             )
                         }
-                        if (error != null) {
+                        val currentError = error
+                        if (currentError != null) {
                             Text(
-                                text = when (error) {
+                                text = when (currentError) {
                                     SeedMapError.EmptySeed -> stringResource(R.string.pe_seedmap_error_seed)
                                     SeedMapError.Unavailable -> stringResource(R.string.pe_seedmap_error_unavailable)
                                     SeedMapError.RenderFailed -> stringResource(R.string.pe_seedmap_error_render)
