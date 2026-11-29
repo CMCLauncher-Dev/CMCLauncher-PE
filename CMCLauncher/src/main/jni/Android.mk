@@ -90,6 +90,23 @@ include $(BUILD_SHARED_LIBRARY)
 
 
 include $(CLEAR_VARS)
+LOCAL_MODULE := seedmap
+LOCAL_CFLAGS += -O3 -fwrapv -std=gnu11 -Wno-unused-parameter -Wno-sign-compare
+LOCAL_C_INCLUDES := $(HERE_PATH)/seedmap
+LOCAL_LDLIBS := -llog -lm
+LOCAL_SRC_FILES := \
+    seedmap/seedmap.c \
+    seedmap/cubiomes/biomes.c \
+    seedmap/cubiomes/biomenoise.c \
+    seedmap/cubiomes/finders.c \
+    seedmap/cubiomes/generator.c \
+    seedmap/cubiomes/layers.c \
+    seedmap/cubiomes/noise.c \
+    seedmap/cubiomes/util.c
+include $(BUILD_SHARED_LIBRARY)
+
+
+include $(CLEAR_VARS)
 LOCAL_MODULE := pojavexec_awt
 LOCAL_SRC_FILES := \
     awt_bridge.c

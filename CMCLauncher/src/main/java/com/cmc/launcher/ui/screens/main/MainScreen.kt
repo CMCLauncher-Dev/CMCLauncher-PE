@@ -80,6 +80,7 @@ import com.cmc.launcher.ui.screens.content.FileSelectorScreen
 import com.cmc.launcher.ui.screens.content.LauncherScreen
 import com.cmc.launcher.ui.screens.content.LogViewScreen
 import com.cmc.launcher.ui.screens.content.ToolboxScreen
+import com.cmc.launcher.ui.screens.content.seedmap.SeedMapScreen
 import com.cmc.launcher.ui.screens.content.MultiplayerScreen
 import com.cmc.launcher.ui.screens.content.SettingsScreen
 import com.cmc.launcher.ui.screens.content.VersionExportScreen
@@ -501,6 +502,12 @@ private fun NavigationUI(
                 }
                 entry<NormalNavKey.Toolbox> {
                     ToolboxScreen(screenBackStackModel)
+                }
+                entry<NormalNavKey.SeedMap> { key ->
+                    SeedMapScreen(
+                        screenKey = key,
+                        currentKey = screenBackStackModel.mainScreen.currentKey
+                    )
                 }
                 entry<NormalNavKey.Multiplayer> {
                     MultiplayerScreen(

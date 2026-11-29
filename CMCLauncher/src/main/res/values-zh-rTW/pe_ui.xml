@@ -187,4 +187,26 @@
     <string name="pe_update_latest">已是最新版本</string>
     <string name="pe_update_downloading">正在下載更新…</string>
     <string name="pe_update_failed">更新下載失敗</string>
+    <string name="pe_seedmap_title">種子地圖</string>
+    <string name="pe_seedmap_subtitle">預覽任意世界種子的生態域與結構</string>
+    <string name="pe_seedmap_seed_hint">世界種子（數字或文字）</string>
+    <string name="pe_seedmap_generate">產生</string>
+    <string name="pe_seedmap_reset_center">回到原點</string>
+    <string name="pe_seedmap_version">Java 版版本</string>
+    <string name="pe_seedmap_dimension">維度</string>
+    <string name="pe_seedmap_structure">結構</string>
+    <string name="pe_seedmap_overworld">主世界</string>
+    <string name="pe_seedmap_nether">地獄</string>
+    <string name="pe_seedmap_end">終界</string>
+    <string name="pe_seedmap_hide_structures">隱藏結構</string>
+    <string name="pe_seedmap_zoom_in">放大</string>
+    <string name="pe_seedmap_zoom_out">縮小</string>
+    <string name="pe_seedmap_scale">每像素 %1$d 格</string>
+    <string name="pe_seedmap_center">地圖中心</string>
+    <string name="pe_seedmap_copy_tp">複製傳送指令</string>
+    <string name="pe_seedmap_structures_in_view">視野內的結構</string>
+    <string name="pe_seedmap_generating">正在產生種子地圖…</string>
+    <string name="pe_seedmap_error_seed">請輸入世界種子。</string>
+    <string name="pe_seedmap_error_unavailable">目前裝置無法使用種子地圖引擎。</string>
+    <string name="pe_seedmap_error_render">種子地圖產生失敗。</string>
 </resources>
