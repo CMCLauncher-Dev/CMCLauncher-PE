@@ -93,7 +93,6 @@ include $(CLEAR_VARS)
 LOCAL_MODULE := seedmap
 LOCAL_CFLAGS += -O3 -fwrapv -std=gnu11 -Wno-unused-parameter -Wno-sign-compare
 LOCAL_C_INCLUDES := $(HERE_PATH)/seedmap
-LOCAL_CFLAGS += -pthread
 LOCAL_LDLIBS := -llog -lm
 LOCAL_SRC_FILES := \
     seedmap/seedmap.c \
