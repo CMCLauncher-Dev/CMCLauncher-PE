@@ -213,4 +213,5 @@
     <string name="pe_do_not_press_disclaimer">CMCLauncher 啟動器開發者不會對你點擊以後發生的任何事情負責，是否確定？</string>
     <string name="pe_do_not_press_confirm_title">確定嗎？</string>
     <string name="pe_do_not_press_confirm_body">點了就沒有回頭路了。</string>
+    <string name="pe_game_menu_mouse_control_mode">滑鼠與點擊控制</string>
 </resources>

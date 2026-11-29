@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.cmc.launcher.R
 import com.cmc.launcher.setting.AllSettings
+import com.cmc.launcher.setting.enums.MouseControlMode
 import com.cmc.launcher.setting.enums.FpsDisplayMode
 import com.cmc.launcher.setting.enums.ResolutionRule
 import com.cmc.launcher.setting.unit.floatRange
@@ -214,6 +215,18 @@ private fun GameMenuContent(
         }
 
         item { SectionTitle(stringResource(R.string.pe_game_menu_section_controls)) }
+        item {
+            MenuListLayout(
+                modifier = Modifier.fillMaxWidth(),
+                title = stringResource(R.string.pe_game_menu_mouse_control_mode),
+                items = MouseControlMode.entries,
+                currentItem = AllSettings.mouseControlMode.state,
+                onItemChange = { mode -> AllSettings.mouseControlMode.save(mode) },
+                getItemText = { stringResource(it.nameRes) },
+                color = container,
+                contentColor = content
+            )
+        }
         item {
             MenuTextButton(
                 modifier = Modifier.fillMaxWidth(),
