@@ -47,6 +47,13 @@ fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel) {
                     onClick = { main.navigateTo(NormalNavKey.Multiplayer) }
                 )
                 CmcListAction(
+                    title = stringResource(R.string.pe_seedmap_title),
+                    iconRes = R.drawable.ic_document_search_filled,
+                    summary = stringResource(R.string.pe_seedmap_subtitle),
+                    endIconRes = R.drawable.ic_arrow_right_rounded,
+                    onClick = { main.navigateTo(NormalNavKey.SeedMap) }
+                )
+                CmcListAction(
                     title = stringResource(R.string.pe_transfer_tool),
                     iconRes = R.drawable.ic_package_2_outlined,
                     summary = stringResource(R.string.pe_transfer_tool_detail),

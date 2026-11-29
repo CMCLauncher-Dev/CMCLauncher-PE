@@ -40,6 +40,9 @@ sealed interface NormalNavKey : TitledNavKey {
     @Serializable data object Toolbox : NormalNavKey {
         @Contextual override val title: AndroidStringText = androidText(R.string.pe_nav_toolbox)
     }
+    @Serializable data object SeedMap : NormalNavKey {
+        @Contextual override val title: AndroidStringText = androidText(R.string.pe_seedmap_title)
+    }
 
     @Serializable data object Multiplayer: NormalNavKey {
         @Contextual override val title: AndroidStringText = androidText(R.string.terracotta_terracotta)

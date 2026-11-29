@@ -187,4 +187,26 @@
     <string name="pe_update_latest">已是最新版本</string>
     <string name="pe_update_downloading">正在下载更新…</string>
     <string name="pe_update_failed">更新下载失败</string>
+    <string name="pe_seedmap_title">种子地图</string>
+    <string name="pe_seedmap_subtitle">预览任意世界种子的生物群系与结构</string>
+    <string name="pe_seedmap_seed_hint">世界种子（数字或文本）</string>
+    <string name="pe_seedmap_generate">生成</string>
+    <string name="pe_seedmap_reset_center">回到原点</string>
+    <string name="pe_seedmap_version">Java 版版本</string>
+    <string name="pe_seedmap_dimension">维度</string>
+    <string name="pe_seedmap_structure">结构</string>
+    <string name="pe_seedmap_overworld">主世界</string>
+    <string name="pe_seedmap_nether">下界</string>
+    <string name="pe_seedmap_end">末地</string>
+    <string name="pe_seedmap_hide_structures">隐藏结构</string>
+    <string name="pe_seedmap_zoom_in">放大</string>
+    <string name="pe_seedmap_zoom_out">缩小</string>
+    <string name="pe_seedmap_scale">每像素 %1$d 格</string>
+    <string name="pe_seedmap_center">地图中心</string>
+    <string name="pe_seedmap_copy_tp">复制传送命令</string>
+    <string name="pe_seedmap_structures_in_view">视野内的结构</string>
+    <string name="pe_seedmap_generating">正在生成种子地图…</string>
+    <string name="pe_seedmap_error_seed">请输入世界种子。</string>
+    <string name="pe_seedmap_error_unavailable">当前设备不可用种子地图引擎。</string>
+    <string name="pe_seedmap_error_render">种子地图生成失败。</string>
 </resources>

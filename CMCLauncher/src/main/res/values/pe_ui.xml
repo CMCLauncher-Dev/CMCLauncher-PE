@@ -187,4 +187,26 @@
     <string name="pe_update_latest">Already up to date</string>
     <string name="pe_update_downloading">Downloading update…</string>
     <string name="pe_update_failed">Unable to download the update</string>
+    <string name="pe_seedmap_title">Seed map</string>
+    <string name="pe_seedmap_subtitle">Preview biomes and structures for any world seed</string>
+    <string name="pe_seedmap_seed_hint">World seed (number or text)</string>
+    <string name="pe_seedmap_generate">Generate</string>
+    <string name="pe_seedmap_reset_center">Center</string>
+    <string name="pe_seedmap_version">Java Edition version</string>
+    <string name="pe_seedmap_dimension">Dimension</string>
+    <string name="pe_seedmap_structure">Structures</string>
+    <string name="pe_seedmap_overworld">Overworld</string>
+    <string name="pe_seedmap_nether">The Nether</string>
+    <string name="pe_seedmap_end">The End</string>
+    <string name="pe_seedmap_hide_structures">Hide structures</string>
+    <string name="pe_seedmap_zoom_in">Zoom in</string>
+    <string name="pe_seedmap_zoom_out">Zoom out</string>
+    <string name="pe_seedmap_scale">%1$d blocks per pixel</string>
+    <string name="pe_seedmap_center">Map center</string>
+    <string name="pe_seedmap_copy_tp">Copy tp</string>
+    <string name="pe_seedmap_structures_in_view">Structures in view</string>
+    <string name="pe_seedmap_generating">Generating seed map…</string>
+    <string name="pe_seedmap_error_seed">Enter a world seed.</string>
+    <string name="pe_seedmap_error_unavailable">The seed map engine is not available on this device.</string>
+    <string name="pe_seedmap_error_render">Could not generate the seed map.</string>
 </resources>
