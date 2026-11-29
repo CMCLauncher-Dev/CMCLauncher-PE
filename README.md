@@ -17,6 +17,9 @@
   <img src="https://img.shields.io/badge/APK-arm64--v8a-4667D5" alt="arm64-v8a APK">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-586069" alt="GPL-3.0"></a>
 </p>
+<p align="center">
+  <b>交流群（QQ）：1109227186</b>
+</p>
 
 CMCLauncher PE 将账号、游戏版本、资源下载、Java 运行时和触屏操作整合到同一个启动器中。首页直接展示当前账号与游戏版本，常用内容可以固定为快捷卡片，版本管理和下载入口始终容易找到。
 
@@ -357,6 +360,8 @@ CMCLauncher/build/outputs/apk/debug/
 Android 自适应图标、单色图标、旧版桌面图标、启动页与应用内标识使用同一份 Logo。通知栏使用基于该图形制作的单色资源。
 
 ## 反馈与贡献
+
+交流群（QQ）：**1109227186**。安装、配置和启动问题可以在群里直接问，附上版本与日志会更快定位。
 
 提交 [Issue](https://github.com/ylh440104/CMCLauncher-PE/issues) 时，尽量提供可以复现问题的信息：
 
