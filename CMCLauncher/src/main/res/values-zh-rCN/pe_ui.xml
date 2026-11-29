@@ -209,4 +209,8 @@
     <string name="pe_seedmap_error_seed">请输入世界种子。</string>
     <string name="pe_seedmap_error_unavailable">当前设备不可用种子地图引擎。</string>
     <string name="pe_seedmap_error_render">种子地图生成失败。</string>
+    <string name="pe_do_not_press_title">千万别点</string>
+    <string name="pe_do_not_press_disclaimer">CMCLauncher 启动器开发者不会对你点击以后发生的任何事情负责，是否确定？</string>
+    <string name="pe_do_not_press_confirm_title">确定吗？</string>
+    <string name="pe_do_not_press_confirm_body">点了就没有回头路了。</string>
 </resources>

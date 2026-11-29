@@ -209,4 +209,8 @@
     <string name="pe_seedmap_error_seed">Enter a world seed.</string>
     <string name="pe_seedmap_error_unavailable">The seed map engine is not available on this device.</string>
     <string name="pe_seedmap_error_render">Could not generate the seed map.</string>
+    <string name="pe_do_not_press_title">Do not press</string>
+    <string name="pe_do_not_press_disclaimer">The CMCLauncher developers are not responsible for anything that happens after you press this. Continue?</string>
+    <string name="pe_do_not_press_confirm_title">Are you sure?</string>
+    <string name="pe_do_not_press_confirm_body">There is no going back after this.</string>
 </resources>
