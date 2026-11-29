@@ -209,4 +209,8 @@
     <string name="pe_seedmap_error_seed">請輸入世界種子。</string>
     <string name="pe_seedmap_error_unavailable">目前裝置無法使用種子地圖引擎。</string>
     <string name="pe_seedmap_error_render">種子地圖產生失敗。</string>
+    <string name="pe_do_not_press_title">千萬別點</string>
+    <string name="pe_do_not_press_disclaimer">CMCLauncher 啟動器開發者不會對你點擊以後發生的任何事情負責，是否確定？</string>
+    <string name="pe_do_not_press_confirm_title">確定嗎？</string>
+    <string name="pe_do_not_press_confirm_body">點了就沒有回頭路了。</string>
 </resources>

@@ -36,6 +36,7 @@ private enum class TransferPage { Role, Send, Receive }
 fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel) {
     val main = backStackViewModel.mainScreen
     var transfer by rememberSaveable { mutableStateOf<TransferPage?>(null) }
+    var doNotPress by rememberSaveable { mutableStateOf<DoNotPressStage?>(null) }
     BaseScreen(screenKey = NormalNavKey.Toolbox, currentKey = main.currentKey) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             CmcPanel(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(Space.screenH)) {
@@ -60,7 +61,20 @@ fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel) {
                     endIconRes = R.drawable.ic_arrow_right_rounded,
                     onClick = { transfer = TransferPage.Role }
                 )
+                CmcListAction(
+                    title = stringResource(R.string.pe_do_not_press_title),
+                    iconRes = R.drawable.ic_warning_outlined,
+                    endIconRes = R.drawable.ic_arrow_right_rounded,
+                    onClick = { doNotPress = DoNotPressStage.Disclaimer }
+                )
             }
+        }
+        doNotPress?.let { stage ->
+            DoNotPressDialog(
+                stage = stage,
+                onDismiss = { doNotPress = null },
+                onConfirm = { doNotPress = DoNotPressStage.Confirm }
+            )
         }
         when (transfer) {
             TransferPage.Role -> DialogFrame(
