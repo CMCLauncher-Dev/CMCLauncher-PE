@@ -204,34 +204,37 @@ fun SeedMapScreen(
             items = SeedMap.versions.indices.toList(),
             onItemSelected = viewModel::selectVersion,
             onDismissRequest = { picker = null },
-            current = version
-        ) { item, isCurrent, onClick ->
-            SeedMapChoiceRow(SeedMap.versions[item], isCurrent, onClick)
-        }
+            current = version,
+            itemLayout = { item, isCurrent, onClick ->
+                SeedMapChoiceRow(SeedMap.versions[item], isCurrent, onClick)
+            }
+        )
         SeedPicker.Dimension -> SimpleListDialog(
             title = stringResource(R.string.pe_seedmap_dimension),
             items = SeedMapDimension.entries,
             onItemSelected = viewModel::selectDimension,
             onDismissRequest = { picker = null },
-            current = dimension
-        ) { item, isCurrent, onClick ->
-            SeedMapChoiceRow(stringResource(dimensionLabel(item)), isCurrent, onClick)
-        }
+            current = dimension,
+            itemLayout = { item, isCurrent, onClick ->
+                SeedMapChoiceRow(stringResource(dimensionLabel(item)), isCurrent, onClick)
+            }
+        )
         SeedPicker.Structure -> SimpleListDialog(
             title = stringResource(R.string.pe_seedmap_structure),
             items = SeedMap.structureOptions(version, dimension),
             onItemSelected = viewModel::selectStructure,
             onDismissRequest = { picker = null },
-            current = structure
-        ) { item, isCurrent, onClick ->
-            SeedMapChoiceRow(
-                SeedMap.structureLabel(item).ifEmpty {
-                    stringResource(R.string.pe_seedmap_hide_structures)
-                },
-                isCurrent,
-                onClick
-            )
-        }
+            current = structure,
+            itemLayout = { item, isCurrent, onClick ->
+                SeedMapChoiceRow(
+                    SeedMap.structureLabel(item).ifEmpty {
+                        stringResource(R.string.pe_seedmap_hide_structures)
+                    },
+                    isCurrent,
+                    onClick
+                )
+            }
+        )
         null -> Unit
     }
 }
