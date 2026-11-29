@@ -213,4 +213,5 @@
     <string name="pe_do_not_press_disclaimer">The CMCLauncher developers are not responsible for anything that happens after you press this. Continue?</string>
     <string name="pe_do_not_press_confirm_title">Are you sure?</string>
     <string name="pe_do_not_press_confirm_body">There is no going back after this.</string>
+    <string name="pe_game_menu_mouse_control_mode">Mouse and touch control</string>
 </resources>
