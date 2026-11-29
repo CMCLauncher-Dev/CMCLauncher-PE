@@ -1,6 +1,8 @@
 #include <jni.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "cubiomes/finders.h"
 #include "cubiomes/util.h"
 
@@ -93,6 +95,88 @@ static int find_structures(Generator *generator, int mc, uint64_t seed, int x, i
     return count;
 }
 
+typedef struct {
+    int mc;
+    uint64_t seed;
+    int dimension;
+    int biome_scale;
+    int x;
+    int z;
+    int step;
+    int width;
+    int height;
+    int row_begin;
+    int row_end;
+    unsigned char *biomes;
+    unsigned char *pixels;
+    int failed;
+} RenderJob;
+
+static void render_rows(RenderJob *job)
+{
+    Generator generator;
+    setupGenerator(&generator, job->mc, 0);
+    applySeed(&generator, job->dimension, job->seed);
+    unsigned char colors[256][3];
+    initBiomeColors(colors);
+    Range sample = {job->biome_scale, 0, 0, 1, 1, 64 / job->biome_scale, 1};
+    int *cache = allocCache(&generator, sample);
+    if (!cache)
+    {
+        job->failed = 1;
+        return;
+    }
+    int previous_z = 0;
+    for (int row = job->row_begin; row < job->row_end; row++)
+    {
+        sample.z = floor_div(job->z + row * job->step + job->step / 2, job->biome_scale);
+        if (row > job->row_begin && sample.z == previous_z)
+        {
+            memcpy(job->biomes + row * job->width, job->biomes + (row - 1) * job->width, (size_t)job->width);
+            memcpy(job->pixels + 4 * row * job->width, job->pixels + 4 * (row - 1) * job->width, (size_t)(4 * job->width));
+            continue;
+        }
+        previous_z = sample.z;
+        int previous_x = 0;
+        int id = 0;
+        unsigned char red = 0;
+        unsigned char green = 0;
+        unsigned char blue = 0;
+        for (int col = 0; col < job->width; col++)
+        {
+            sample.x = floor_div(job->x + col * job->step + job->step / 2, job->biome_scale);
+            if (col == 0 || sample.x != previous_x)
+            {
+                if (genBiomes(&generator, cache, sample) != 0 || cache[0] < 0 || cache[0] >= 256)
+                {
+                    free(cache);
+                    job->failed = 1;
+                    return;
+                }
+                id = cache[0];
+                red = colors[id][2];
+                green = colors[id][1];
+                blue = colors[id][0];
+                previous_x = sample.x;
+            }
+            int pixel = row * job->width + col;
+            job->biomes[pixel] = (unsigned char)id;
+            int offset = 4 * pixel;
+            job->pixels[offset] = red;
+            job->pixels[offset + 1] = green;
+            job->pixels[offset + 2] = blue;
+            job->pixels[offset + 3] = (unsigned char)255;
+        }
+    }
+    free(cache);
+}
+
+static void *render_thread(void *argument)
+{
+    render_rows((RenderJob *)argument);
+    return NULL;
+}
+
 JNIEXPORT jint JNICALL
 Java_com_cmc_launcher_game_seedmap_SeedMapNative_render(
     JNIEnv *env, jclass clazz,
@@ -106,16 +190,7 @@ Java_com_cmc_launcher_game_seedmap_SeedMapNative_render(
     if (step < 1 || width < 1 || height < 1)
         return -1;
     int mc = versions[version];
-    Generator generator;
-    setupGenerator(&generator, mc, 0);
-    applySeed(&generator, dimension, (uint64_t)seed);
-    unsigned char colors[256][3];
-    initBiomeColors(colors);
     int biome_scale = dimension == DIM_END ? 16 : 4;
-    Range sample = {biome_scale, 0, 0, 1, 1, 64 / biome_scale, 1};
-    int *cache = allocCache(&generator, sample);
-    if (!cache)
-        return -1;
     unsigned char *biome_out = (unsigned char *)(*env)->GetByteArrayElements(env, biomes, NULL);
     unsigned char *pixel_out = (unsigned char *)(*env)->GetByteArrayElements(env, pixels, NULL);
     if (!biome_out || !pixel_out)
@@ -124,51 +199,83 @@ Java_com_cmc_launcher_game_seedmap_SeedMapNative_render(
             (*env)->ReleaseByteArrayElements(env, biomes, (jbyte *)biome_out, JNI_ABORT);
         if (pixel_out)
             (*env)->ReleaseByteArrayElements(env, pixels, (jbyte *)pixel_out, JNI_ABORT);
-        free(cache);
         return -1;
     }
     int status = 0;
-    int previous_z = 0;
-    for (int row = 0; row < height && status == 0; row++)
+    int threads = (int)sysconf(_SC_NPROCESSORS_ONLN);
+    if (threads < 1)
+        threads = 1;
+    if (threads > 8)
+        threads = 8;
+    if (threads > height)
+        threads = height;
+    RenderJob jobs[8];
+    pthread_t handles[8];
+    int started = 0;
+    if (threads <= 1)
     {
-        sample.z = floor_div(z + row * step + step / 2, biome_scale);
-        if (row > 0 && sample.z == previous_z)
+        RenderJob job;
+        job.mc = mc;
+        job.seed = (uint64_t)seed;
+        job.dimension = dimension;
+        job.biome_scale = biome_scale;
+        job.x = x;
+        job.z = z;
+        job.step = step;
+        job.width = width;
+        job.height = height;
+        job.row_begin = 0;
+        job.row_end = height;
+        job.biomes = biome_out;
+        job.pixels = pixel_out;
+        job.failed = 0;
+        render_rows(&job);
+        if (job.failed)
+            status = -1;
+    }
+    else
+    {
+        for (int index = 0; index < threads; index++)
         {
-            memcpy(biome_out + row * width, biome_out + (row - 1) * width, (size_t)width);
-            memcpy(pixel_out + 4 * row * width, pixel_out + 4 * (row - 1) * width, (size_t)(4 * width));
-            continue;
+            RenderJob *job = &jobs[index];
+            job->mc = mc;
+            job->seed = (uint64_t)seed;
+            job->dimension = dimension;
+            job->biome_scale = biome_scale;
+            job->x = x;
+            job->z = z;
+            job->step = step;
+            job->width = width;
+            job->height = height;
+            job->row_begin = (int)((long long)height * index / threads);
+            job->row_end = (int)((long long)height * (index + 1) / threads);
+            job->biomes = biome_out;
+            job->pixels = pixel_out;
+            job->failed = 0;
+            if (job->row_begin >= job->row_end)
+                continue;
+            if (pthread_create(&handles[started], NULL, render_thread, job) == 0)
+                started++;
+            else
+                render_rows(job);
         }
-        previous_z = sample.z;
-        int previous_x = 0;
-        int id = 0;
-        for (int col = 0; col < width; col++)
+        for (int index = 0; index < started; index++)
+            pthread_join(handles[index], NULL);
+        for (int index = 0; index < threads; index++)
         {
-            sample.x = floor_div(x + col * step + step / 2, biome_scale);
-            if (col == 0 || sample.x != previous_x)
-            {
-                if (genBiomes(&generator, cache, sample) != 0 || cache[0] < 0 || cache[0] >= 256)
-                {
-                    status = -1;
-                    break;
-                }
-                id = cache[0];
-                previous_x = sample.x;
-            }
-            int pixel = row * width + col;
-            biome_out[pixel] = (unsigned char)id;
-            pixel_out[4 * pixel] = colors[id][2];
-            pixel_out[4 * pixel + 1] = colors[id][1];
-            pixel_out[4 * pixel + 2] = colors[id][0];
-            pixel_out[4 * pixel + 3] = (unsigned char)255;
+            if (jobs[index].failed)
+                status = -1;
         }
     }
-    free(cache);
     (*env)->ReleaseByteArrayElements(env, biomes, (jbyte *)biome_out, status == 0 ? 0 : JNI_ABORT);
     (*env)->ReleaseByteArrayElements(env, pixels, (jbyte *)pixel_out, status == 0 ? 0 : JNI_ABORT);
     if (status != 0)
         return -1;
     if (capacity <= 0)
         return 0;
+    Generator generator;
+    setupGenerator(&generator, mc, 0);
+    applySeed(&generator, dimension, (uint64_t)seed);
     MapStructure *found = (MapStructure *)calloc((size_t)capacity, sizeof(MapStructure));
     if (!found)
         return -1;
