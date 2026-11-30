@@ -33,7 +33,8 @@ object JreRemote {
         return runCatching {
             val text = assets.open(MANIFEST_ASSET).use { it.readBytes().toString(Charsets.UTF_8) }
             val type = object : com.google.gson.reflect.TypeToken<Map<String, RemoteJrePack>>() {}.type
-            GSON.fromJson<Map<String, RemoteJrePack>>(text, type) ?: emptyMap()
+            val parsed: Map<String, RemoteJrePack>? = GSON.fromJson(text, type)
+            parsed ?: emptyMap()
         }.onFailure {
             Logger.warning(TAG, "Unable to read $MANIFEST_ASSET", it)
         }.getOrDefault(emptyMap())

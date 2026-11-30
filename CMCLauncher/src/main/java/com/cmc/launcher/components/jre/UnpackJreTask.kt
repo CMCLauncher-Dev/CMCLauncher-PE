@@ -99,7 +99,7 @@ class UnpackJreTask(
         }
     }
 
-    private fun runLocal() {
+    private suspend fun runLocal() {
         runCatching {
             RuntimesManager.installRuntimeBinPack(
                 universalFileInputStream = assetManager.open(jre.jrePath + "/universal.tar.xz"),
