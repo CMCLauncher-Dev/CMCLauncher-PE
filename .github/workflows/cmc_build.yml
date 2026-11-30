@@ -90,7 +90,7 @@ jobs:
       - name: Upload raw APK
         uses: actions/upload-artifact@v7
         with:
-          path: CMCLauncher/build/outputs/apk/release/*.apk
+          path: CMCLauncher/build/outputs/apk/*/release/*.apk
           archive: false
           retention-days: 10
           if-no-files-found: error
@@ -100,7 +100,7 @@ jobs:
           tag_name: latest
           fail_on_unmatched_files: true
           name: CMCLauncher latest
-          files: CMCLauncher/build/outputs/apk/release/*.apk
+          files: CMCLauncher/build/outputs/apk/*/release/*.apk
 
       - name: Upload APK to RainS3
         continue-on-error: true
@@ -120,7 +120,7 @@ jobs:
             exit 0
           fi
           shopt -s nullglob
-          apks=(CMCLauncher/build/outputs/apk/release/*.apk)
+          apks=(CMCLauncher/build/outputs/apk/*/release/*.apk)
           if (( ${#apks[@]} == 0 )); then
             echo "::error::No release APK found."
             exit 1
