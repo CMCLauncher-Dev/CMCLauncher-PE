@@ -75,7 +75,7 @@ jobs:
       - name: Build arm64 Debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :CardGrid:testDebugUnitTest :CMCLauncher:testDebugUnitTest :CMCLauncher:assembleFullRelease :CMCLauncher:assembleLiteRelease -Darch=arm64 --stacktrace --no-daemon
+          ./gradlew :CardGrid:testDebugUnitTest :CMCLauncher:testFullDebugUnitTest :CMCLauncher:assembleFullRelease :CMCLauncher:assembleLiteRelease -Darch=arm64 --stacktrace --no-daemon
 
       - name: Upload test results
         if: always()
