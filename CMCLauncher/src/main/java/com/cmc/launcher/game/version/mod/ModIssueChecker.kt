@@ -1,9 +1,22 @@
 package com.cmc.launcher.game.version.mod
 
+import com.cmc.launcher.game.addons.modloader.ModLoader
+
+private fun ModLoader.asFamily(): ModLoader = when (this) {
+    ModLoader.FABRIC, ModLoader.FABRIC_API,
+    ModLoader.LEGACY_FABRIC, ModLoader.LEGACY_FABRIC_API,
+    ModLoader.BABRIC, ModLoader.BABRIC_API,
+    ModLoader.QUILT, ModLoader.QUILT_API -> ModLoader.FABRIC
+    ModLoader.FORGE, ModLoader.NEOFORGE -> ModLoader.FORGE
+    ModLoader.LITE_LOADER -> ModLoader.LITE_LOADER
+    else -> ModLoader.UNKNOWN
+}
+
 enum class ModIssueType {
     MISSING_DEPENDENCY,
     VERSION_MISMATCH,
-    DUPLICATE_ID
+    DUPLICATE_ID,
+    LOADER_MISMATCH
 }
 
 data class ModIssue(
@@ -30,7 +43,21 @@ object ModIssueChecker {
         val enabled = mods.filter { !it.notMod && it.id.isNotBlank() && it.file.isEnabled() }
         val byId = enabled.groupBy { it.id }
         val issues = mutableListOf<ModIssue>()
-
+        val loaderGroups = enabled
+            .groupBy { it.loader.asFamily() }
+            .filterKeys { it != ModLoader.UNKNOWN }
+        if (loaderGroups.size > 1) {
+            loaderGroups.forEach { (family, group) ->
+                issues += ModIssue(
+                    type = ModIssueType.LOADER_MISMATCH,
+                    modName = group.first().name,
+                    detail = family.displayName,
+                    versions = loaderGroups.keys.mapNotNull { key -> key.takeIf { it != family } }
+                        .joinToString(" / ") { it.displayName },
+                    filePath = group.first().file.absolutePath
+                )
+            }
+        }
         byId.forEach { (id, group) ->
             if (group.size > 1) {
                 issues += ModIssue(

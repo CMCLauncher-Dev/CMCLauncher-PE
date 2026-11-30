@@ -43,6 +43,7 @@ import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.installed.VersionsManager
 import com.cmc.launcher.ui.screens.NestedNavKey
 import com.cmc.launcher.ui.screens.NormalNavKey
+import com.cmc.launcher.ui.screens.content.home.CrashNoticeCard
 import com.cmc.launcher.ui.screens.content.home.HomeGrid
 import com.cmc.launcher.ui.screens.content.home.LaunchDock
 import com.cmc.launcher.ui.screens.content.home.server.LocalServerCardQuickPlay
@@ -95,6 +96,7 @@ fun LauncherScreen(
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = Space.screenH)) {
             val wide = maxWidth >= 560.dp
             val header: @Composable () -> Unit = {
+                CrashNoticeCard(Modifier.padding(top = Space.sm))
                 HomeShortcuts(toVersions, toDownload)
                 Row(Modifier.fillMaxWidth().padding(top = Space.lg, bottom = Space.sm),
                     verticalAlignment = Alignment.CenterVertically) {

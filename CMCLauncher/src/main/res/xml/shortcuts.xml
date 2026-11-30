@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_play_arrow_filled"
+        android:shortcutId="launch_last_version"
+        android:shortcutLongLabel="@string/pe_shortcut_launch_long"
+        android:shortcutShortLabel="@string/pe_shortcut_launch_short">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="com.cmc.launcher.ui.activities.SplashActivity"
+            android:targetPackage="com.cmc.launcher.pe">
+            <extra
+                android:name="cmc_shortcut_launch_last"
+                android:value="true" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

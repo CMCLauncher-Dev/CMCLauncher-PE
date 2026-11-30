@@ -139,6 +139,7 @@ class MainActivity : BaseAppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val isImporting = handleImportIfNeeded(intent)
+        handleShortcutLaunch(intent)
 
         Renderers.init()
 
@@ -407,6 +408,7 @@ class MainActivity : BaseAppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleImportIfNeeded(intent)
+        handleShortcutLaunch(intent)
 
         Renderers.init(true)
 
@@ -537,6 +539,15 @@ class MainActivity : BaseAppCompatActivity() {
                 }
             )
         )
+    }
+
+    private fun handleShortcutLaunch(intent: Intent) {
+        if (!intent.getBooleanExtra(EXTRA_SHORTCUT_LAUNCH_LAST, false)) return
+        intent.removeExtra(EXTRA_SHORTCUT_LAUNCH_LAST)
+        lifecycleScope.launch {
+            VersionsManager.waitForRefresh()
+            launchGameViewModel.tryLaunch()
+        }
     }
 
     private fun handleImportIfNeeded(intent: Intent?): Boolean {
