@@ -91,7 +91,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: CMCLauncher/build/outputs/apk/*/release/*.apk
-          archive: false
+          archive: true
           retention-days: 10
           if-no-files-found: error
       - name: Release APK
