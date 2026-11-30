@@ -338,9 +338,10 @@ androidComponents {
                     }
                 }
 
+                val liteVariant = variant.name.startsWith("lite")
                 (output.getFilter(ABI)?.identifier ?: "all").let { abi ->
                     val baseName = "$launcherName-${if (variant.buildType == "release") launcherVersionName else "Debug-$launcherVersionName"}"
-                    val suffix = if (liteBundle) "-lite" else ""
+                    val suffix = if (liteVariant) "-lite" else ""
                     output.outputFileName = if (abi == "all") "$baseName$suffix.apk" else "$baseName$suffix-$abi.apk"
                 }
             }
