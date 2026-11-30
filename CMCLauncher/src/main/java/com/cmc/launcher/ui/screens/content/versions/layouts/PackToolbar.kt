@@ -48,7 +48,8 @@ internal class LibrarySelection(
     val selectAll: () -> Unit,
     val clear: () -> Unit,
     val requestDelete: () -> Unit,
-    val checkUpdates: (() -> Unit)? = null
+    val checkUpdates: (() -> Unit)? = null,
+    val setEnabled: ((Boolean) -> Unit)? = null
 )
 
 @Composable
@@ -121,6 +122,10 @@ internal fun PackToolbar(
                     overflow = TextOverflow.Ellipsis
                 )
                 PackToolIcon(R.drawable.ic_select_all, R.string.fm_select_all, selection.selectAll)
+                selection.setEnabled?.let { setEnabled ->
+                    PackToolIcon(R.drawable.ic_check, R.string.pe_batch_enable) { setEnabled(true) }
+                    PackToolIcon(R.drawable.ic_close, R.string.pe_batch_disable) { setEnabled(false) }
+                }
                 PackToolIcon(R.drawable.ic_delete_outlined, R.string.generic_delete, selection.requestDelete)
             }
         }

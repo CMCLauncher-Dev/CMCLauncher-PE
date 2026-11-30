@@ -299,6 +299,12 @@ fun ModsManagerScreen(
                                                             issue.detail,
                                                             issue.versions
                                                         )
+                                                        ModIssueType.LOADER_MISMATCH -> stringResource(
+                                                            R.string.mods_dependency_loader_mismatch,
+                                                            issue.modName,
+                                                            issue.detail,
+                                                            issue.versions
+                                                        )
                                                     }
                                                 )
                                             }
@@ -358,7 +364,8 @@ fun ModsManagerScreen(
                                     },
                                     checkUpdates = if (idle && hasModLoader && viewModel.canUpdate) ({
                                         updaterViewModel.modsUpdateOperation = ModsUpdateOperation.Warning(viewModel.selectedMods.toList())
-                                    }) else null
+                                    }) else null,
+                                    setEnabled = if (idle) viewModel::setSelectedEnabled else null
                                 ),
                                 filterMenuItem = { dismiss ->
                                     ModStateFilter.entries.forEach { filter ->

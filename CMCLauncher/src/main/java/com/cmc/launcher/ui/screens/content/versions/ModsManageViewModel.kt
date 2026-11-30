@@ -250,7 +250,6 @@ internal class ModsManageViewModel(
             refresh(context = context, checkCount = false)
         }
     }
-
     fun refreshCounter() {
         allMods.also { list ->
             val counts = list.fold(Pair(0, 0)) { (enabled, disabled), mod ->
@@ -264,6 +263,23 @@ internal class ModsManageViewModel(
             disabledCount = counts.second
         }
     }
+
+    fun setSelectedEnabled(enabled: Boolean) {
+        val targets = selectedMods.toList()
+        if (targets.isEmpty()) return
+        doInScope {
+            withContext(Dispatchers.IO) {
+                targets.forEach { mod ->
+                    if (enabled) mod.localMod.enable() else mod.localMod.disable()
+                }
+            }
+            withContext(Dispatchers.Main) {
+                refreshCounter()
+                clearSelected()
+            }
+        }
+    }
+
 
     init {
         refresh(checkCount = false)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,6 +25,8 @@ import com.cmc.launcher.ui.components.DialogFrame
 import com.cmc.launcher.ui.kit.CmcListAction
 import com.cmc.launcher.ui.kit.CmcPanel
 import com.cmc.launcher.ui.screens.NormalNavKey
+import com.cmc.launcher.ui.screens.content.backup.BackupPage
+import com.cmc.launcher.ui.screens.content.backup.InstanceBackupDialog
 import com.cmc.launcher.ui.screens.content.transfer.ReceiveInstanceDialog
 import com.cmc.launcher.ui.screens.content.transfer.SendInstanceDialog
 import com.cmc.launcher.ui.screens.navigateTo
@@ -37,6 +40,7 @@ fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel) {
     val main = backStackViewModel.mainScreen
     var transfer by rememberSaveable { mutableStateOf<TransferPage?>(null) }
     var doNotPress by rememberSaveable { mutableStateOf<DoNotPressStage?>(null) }
+    var backup by rememberSaveable { mutableStateOf<BackupPage?>(null) }
     BaseScreen(screenKey = NormalNavKey.Toolbox, currentKey = main.currentKey) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             CmcPanel(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(Space.screenH)) {
@@ -62,6 +66,13 @@ fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel) {
                     onClick = { transfer = TransferPage.Role }
                 )
                 CmcListAction(
+                    title = stringResource(R.string.pe_backup_title),
+                    iconRes = R.drawable.ic_archive_filled,
+                    summary = stringResource(R.string.pe_backup_subtitle),
+                    endIconRes = R.drawable.ic_arrow_right_rounded,
+                    onClick = { backup = BackupPage.Role }
+                )
+                CmcListAction(
                     title = stringResource(R.string.pe_do_not_press_title),
                     iconRes = R.drawable.ic_warning_outlined,
                     endIconRes = R.drawable.ic_arrow_right_rounded,
@@ -74,6 +85,17 @@ fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel) {
                 stage = stage,
                 onDismiss = { doNotPress = null },
                 onConfirm = { doNotPress = DoNotPressStage.Confirm }
+            )
+        }
+        backup?.let { page ->
+            val versions by VersionsManager.versions.collectAsStateWithLifecycle()
+            val scope = rememberCoroutineScope()
+            InstanceBackupDialog(
+                page = page,
+                versions = versions,
+                scope = scope,
+                onPage = { backup = it },
+                onDismiss = { backup = null }
             )
         }
         when (transfer) {

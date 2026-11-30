@@ -275,6 +275,7 @@ object AllSettings : SettingsRegistry() {
     val terracottaNoticeVer = intSetting("terracottaNoticeVer", -1)
 
     val lastUpgradeCheck = longSetting("lastUpgradeCheck", 0L)
+    val lastCrashAcknowledged = longSetting("lastCrashAcknowledged", 0L)
 
     val finishedGame = intSetting("finishedGame", 0)
 

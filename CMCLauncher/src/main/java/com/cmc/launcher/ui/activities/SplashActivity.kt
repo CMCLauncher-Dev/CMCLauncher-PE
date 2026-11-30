@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger
 private const val TAG = "SplashActivity"
 
 const val EXTRA_IMPORT_ACTION = "EXTRA_IMPORT_ACTION"
+const val EXTRA_SHORTCUT_LAUNCH_LAST = "cmc_shortcut_launch_last"
 const val EXTRA_IMPORT_URI    = "EXTRA_IMPORT_URI"
 const val EXTRA_IMPORT_TYPE   = "EXTRA_IMPORT_TYPE"
 
@@ -267,6 +268,9 @@ class SplashActivity : BaseAppCompatActivity() {
     private fun swapToMain() {
         val forward = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            if (intent?.getBooleanExtra(EXTRA_SHORTCUT_LAUNCH_LAST, false) == true) {
+                putExtra(EXTRA_SHORTCUT_LAUNCH_LAST, true)
+            }
         }
         startActivity(forward)
         finish()
