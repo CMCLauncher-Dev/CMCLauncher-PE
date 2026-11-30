@@ -10,7 +10,10 @@ import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.installed.VersionFolders
 import com.cmc.launcher.utils.GSON
 import com.cmc.launcher.utils.logging.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
@@ -53,7 +56,8 @@ data class BackupManifest(
     val minecraftVersion: String = "",
     val loader: String = "",
     val createdAt: Long = 0L,
-    val appVersion: String = ""
+    val appVersion: String = "",
+    val hasClientJar: Boolean = false
 )
 
 @Keep
@@ -62,6 +66,10 @@ data class BackupProgress(
     val bytes: Long = 0L
 )
 
+data class RestoreResult(
+    val success: Boolean,
+    val missingClientJar: Boolean = false
+)
 object InstanceBackup {
 
     suspend fun export(
@@ -80,7 +88,7 @@ object InstanceBackup {
         }.getOrDefault(false)
     }
 
-    private fun writeArchive(
+    private suspend fun writeArchive(
         version: Version,
         output: OutputStream,
         onProgress: (BackupProgress) -> Unit
@@ -95,7 +103,8 @@ object InstanceBackup {
                 minecraftVersion = version.getVersionInfo()?.minecraftVersion.orEmpty(),
                 loader = version.versionType.name,
                 createdAt = System.currentTimeMillis(),
-                appVersion = BuildConfig.VERSION_NAME
+                appVersion = BuildConfig.VERSION_NAME,
+                hasClientJar = File(versionDir, "${version.getVersionName()}.jar").isFile
             )
             zip.putNextEntry(ZipEntry(MANIFEST_NAME))
             zip.write(GSON.toJson(manifest).toByteArray())
@@ -111,6 +120,7 @@ object InstanceBackup {
                 onProgress(BackupProgress(files, bytes))
             }
 
+            currentCoroutineContext().ensureActive()
             File(versionDir, BuildKeys.LAUNCHER_IDENTIFIER).takeIf { it.isDirectory }?.let { dir ->
                 dir.walkTopDown().filter { it.isFile }.forEach { file ->
                     add(file, "version/" + file.relativeTo(versionDir).path.replace('\\', '/'))
@@ -122,6 +132,7 @@ object InstanceBackup {
 
             if (gameDir.absolutePath != versionDir.absolutePath) {
                 includeFolders.forEach { name ->
+                    currentCoroutineContext().ensureActive()
                     val dir = File(gameDir, name)
                     if (!dir.isDirectory) return@forEach
                     dir.walkTopDown().filter { it.isFile }.forEach { file ->
@@ -164,7 +175,7 @@ object InstanceBackup {
         source: Uri,
         targetName: String,
         onProgress: (BackupProgress) -> Unit = {}
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): RestoreResult = withContext(Dispatchers.IO) {
         runCatching {
             val versionsHome = File(getVersionsHome())
             val targetDir = File(versionsHome, targetName)
@@ -173,21 +184,25 @@ object InstanceBackup {
             var files = 0
             var bytes = 0L
             var originalName = ""
+            var hasClientJar = true
             val stream = context.contentResolver.openInputStream(source)
                 ?: error("Unable to open the backup file.")
             stream.use { input ->
                 ZipInputStream(input.buffered()).use { zip ->
                     var entry = zip.nextEntry
                     while (entry != null) {
+                        currentCoroutineContext().ensureActive()
                         if (!entry.isDirectory) {
                             val name = entry.name
                             if (name == MANIFEST_NAME) {
-                                originalName = runCatching {
+                                val parsed = runCatching {
                                     GSON.fromJson(
                                         zip.readBytes().toString(Charsets.UTF_8),
                                         BackupManifest::class.java
-                                    ).versionName
-                                }.getOrDefault("")
+                                    )
+                                }.getOrNull()
+                                originalName = parsed?.versionName.orEmpty()
+                                hasClientJar = parsed?.hasClientJar == true
                             } else {
                                 val relative = when {
                                     name.startsWith("version/") -> name.removePrefix("version/")
@@ -217,9 +232,9 @@ object InstanceBackup {
                     file.renameTo(File(targetDir, "$targetName.jar"))
                 }
             }
-            true
+            RestoreResult(success = true, missingClientJar = !hasClientJar)
         }.onFailure {
             Logger.error(TAG, "Failed to restore instance to $targetName", it)
-        }.getOrDefault(false)
+        }.getOrDefault(RestoreResult(success = false))
     }
 }

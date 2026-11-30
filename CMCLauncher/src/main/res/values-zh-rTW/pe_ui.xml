@@ -238,4 +238,8 @@
     <string name="pe_crash_notice_dismiss">忽略</string>
     <string name="pe_shortcut_launch_short">啟動遊戲</string>
     <string name="pe_shortcut_launch_long">啟動上次遊玩的版本</string>
+    <string name="pe_backup_progress_preparing">正在準備…</string>
+    <string name="pe_backup_progress_detail">已處理 %1$d 個檔案 · %2$s</string>
+    <string name="pe_backup_missing_jar">這個備份不含客戶端 jar，啟動前需要先重新安裝同版本。</string>
+    <string name="pe_backup_manifest_no_jar">該備份不含客戶端 jar</string>
 </resources>

@@ -2834,4 +2834,6 @@
     <string name="festivals_qixi">Happy Qixi Festival!</string>
     <!-- Label Android shows for importing a control layout file from outside the launcher -->
     <string name="control_manage_import">Import control layout</string>
+    <string name="unpack_screen_jre_downloading">Downloading runtime file %1$d of %2$d</string>
+    <string name="unpack_screen_jre_downloading_progress">Downloading runtime… %1$d%%</string>
 </resources>

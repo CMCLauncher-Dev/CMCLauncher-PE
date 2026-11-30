@@ -238,4 +238,8 @@
     <string name="pe_crash_notice_dismiss">Ignore</string>
     <string name="pe_shortcut_launch_short">Launch game</string>
     <string name="pe_shortcut_launch_long">Launch the last played version</string>
+    <string name="pe_backup_progress_preparing">Preparing…</string>
+    <string name="pe_backup_progress_detail">%1$d files · %2$s</string>
+    <string name="pe_backup_missing_jar">This backup does not include the client jar. Reinstall the same version before launching.</string>
+    <string name="pe_backup_manifest_no_jar">The backup has no client jar</string>
 </resources>

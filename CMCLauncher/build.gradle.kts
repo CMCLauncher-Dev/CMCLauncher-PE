@@ -87,6 +87,44 @@ fun writeAssetManifest(assetsDir: File, componentPath: String) {
     )
 }
 
+fun writeJreRemoteManifest(assetsDir: File) {
+    val manifestFile = File(rootDir, "gradle/vendored-deps.json")
+    if (!manifestFile.isFile) return
+    @Suppress("UNCHECKED_CAST")
+    val entries = (groovy.json.JsonSlurper().parse(manifestFile) as Map<String, Any?>)["files"] as List<Map<String, Any?>>
+    val grouped = linkedMapOf<String, MutableList<Map<String, Any?>>>()
+    entries.forEach { entry ->
+        val path = entry["path"] as String
+        val marker = "assets/runtimes/"
+        if (!path.contains(marker)) return@forEach
+        val relative = path.substringAfter(marker)
+        val jreName = relative.substringBefore('/')
+        if (!jreName.startsWith("jre-")) return@forEach
+        val fileName = relative.substringAfter('/')
+        if (!fileName.endsWith(".tar.xz")) return@forEach
+        grouped.getOrPut(jreName) { mutableListOf() }.add(
+            linkedMapOf(
+                "name" to fileName,
+                "size" to (entry["size"] as Number).toLong(),
+                "sha256" to entry["sha256"],
+                "url" to entry["url"]
+            )
+        )
+    }
+    if (grouped.isEmpty()) return
+    val payload = linkedMapOf<String, Any?>()
+    grouped.forEach { (jreName, files) ->
+        val versionFile = File(assetsDir, "runtimes/$jreName/version")
+        payload[jreName] = linkedMapOf(
+            "version" to if (versionFile.isFile) versionFile.readText().trim() else "0",
+            "files" to files
+        )
+    }
+    val target = File(assetsDir, "runtimes/jre-remote.json")
+    target.parentFile.mkdirs()
+    target.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(payload)) + "\n")
+}
+
 fun writeComponentAssetManifests(assetsDir: File) {
     val componentPaths = mutableListOf(
         "components/auth_libs",
@@ -142,6 +180,17 @@ android {
         versionCode = launcherVersionCode
         versionName = launcherVersionName
         manifestPlaceholders["launcher_name"] = launcherAPPName
+    }
+    flavorDimensions += "bundle"
+    productFlavors {
+        create("full") {
+            dimension = "bundle"
+            buildConfigField("boolean", "BUNDLE_JRE", "true")
+        }
+        create("lite") {
+            dimension = "bundle"
+            buildConfigField("boolean", "BUNDLE_JRE", "false")
+        }
     }
     buildTypes {
         release {
@@ -221,11 +270,21 @@ androidComponents {
                 afterEvaluate {
                     val task = tasks.named("merge${variantName}Assets").get() as MergeSourceSetFolders
                     task.inputs.property("lwjglArch", projectArch)
+                    val liteBundle = variant.name.startsWith("lite")
                     task.doLast {
                         val assetsDir = task.outputDir.get().asFile
                         val tag = "JREAssetsCleanup"
-                        logger.lifecycle("[$tag] arch: $projectArch")
+                        logger.lifecycle("[$tag] arch: $projectArch lite: $liteBundle")
                         val jreList = listOf("jre-8", "jre-17", "jre-21", "jre-25")
+                        writeJreRemoteManifest(assetsDir)
+                        if (liteBundle) {
+                            jreList.forEach { jreVersion ->
+                                File(assetsDir, "runtimes/$jreVersion").listFiles()?.forEach { file ->
+                                    if (file.name != "version") file.delete()
+                                }
+                            }
+                            logger.lifecycle("[$tag] lite: removed bundled runtimes")
+                        }
                         jreList.forEach { jreVersion ->
                             val runtimeDir = File("$assetsDir/runtimes/$jreVersion")
                             logger.lifecycle("[$tag] runtimeDir: ${runtimeDir.absolutePath}")
@@ -281,7 +340,8 @@ androidComponents {
 
                 (output.getFilter(ABI)?.identifier ?: "all").let { abi ->
                     val baseName = "$launcherName-${if (variant.buildType == "release") launcherVersionName else "Debug-$launcherVersionName"}"
-                    output.outputFileName = if (abi == "all") "$baseName.apk" else "$baseName-$abi.apk"
+                    val suffix = if (liteBundle) "-lite" else ""
+                    output.outputFileName = if (abi == "all") "$baseName$suffix.apk" else "$baseName$suffix-$abi.apk"
                 }
             }
         }

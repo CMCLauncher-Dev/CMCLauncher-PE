@@ -75,7 +75,7 @@ jobs:
       - name: Build arm64 Debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :CardGrid:testDebugUnitTest :CMCLauncher:testDebugUnitTest :CMCLauncher:assembleRelease -Darch=arm64 --stacktrace --no-daemon
+          ./gradlew :CardGrid:testDebugUnitTest :CMCLauncher:testDebugUnitTest :CMCLauncher:assembleFullRelease :CMCLauncher:assembleLiteRelease -Darch=arm64 --stacktrace --no-daemon
 
       - name: Upload test results
         if: always()
@@ -121,8 +121,8 @@ jobs:
           fi
           shopt -s nullglob
           apks=(CMCLauncher/build/outputs/apk/release/*.apk)
-          if (( ${#apks[@]} != 1 )); then
-            echo "::error::Expected one ARM64 release APK, found ${#apks[@]}."
+          if (( ${#apks[@]} == 0 )); then
+            echo "::error::No release APK found."
             exit 1
           fi
           # Keep each request small and serialize parts for RainS3 write throttling.
@@ -132,8 +132,10 @@ jobs:
           aws configure set default.s3.multipart_chunksize 8MB
           aws configure set default.s3.max_concurrent_requests 1
           aws configure set default.s3.max_bandwidth 1MB/s
-          aws s3 cp "${apks[0]}" "s3://$S3_BUCKET/CMCL Release/${apks[0]##*/}" \
-            --endpoint-url "$S3_ENDPOINT" \
-            --content-type application/vnd.android.package-archive \
-            --no-progress \
-            --no-cli-pager || exit 1
+          for apk in "${apks[@]}"; do
+            aws s3 cp "$apk" "s3://$S3_BUCKET/CMCL Release/${apk##*/}" \
+              --endpoint-url "$S3_ENDPOINT" \
+              --content-type application/vnd.android.package-archive \
+              --no-progress \
+              --no-cli-pager || exit 1
+          done
