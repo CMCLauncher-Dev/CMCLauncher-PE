@@ -1351,4 +1351,6 @@
     <string name="festivals_national_day">國慶節快樂！</string>
     <string name="festivals_qixi">七夕節快樂！</string>
     <string name="control_manage_import">匯入控制版面</string>
+    <string name="unpack_screen_jre_downloading">正在下載執行環境檔案 %1$d/%2$d</string>
+    <string name="unpack_screen_jre_downloading_progress">正在下載執行環境… %1$d%%</string>
 </resources>

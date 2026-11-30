@@ -1357,4 +1357,6 @@
     <string name="festivals_national_day">国庆节快乐！</string>
     <string name="festivals_qixi">七夕节快乐！</string>
     <string name="control_manage_import">导入控制布局</string>
+    <string name="unpack_screen_jre_downloading">正在下载运行环境文件 %1$d/%2$d</string>
+    <string name="unpack_screen_jre_downloading_progress">正在下载运行环境… %1$d%%</string>
 </resources>
