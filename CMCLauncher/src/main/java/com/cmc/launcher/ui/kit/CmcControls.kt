@@ -1,5 +1,7 @@
 package com.cmc.launcher.ui.kit
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +25,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -379,6 +382,11 @@ fun CmcProgressBar(
     progress: Float,
     modifier: Modifier = Modifier
 ) {
+    val animated by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 220),
+        label = "cmcProgress"
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -388,7 +396,7 @@ fun CmcProgressBar(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .fillMaxWidth(animated)
                 .height(4.dp)
                 .clip(RoundedCornerShape(Radius.pill))
                 .background(MaterialTheme.colorScheme.primary)
