@@ -1,10 +1,13 @@
-//
-// Created by movte on 2025/4/25.
-//
-
+/**
+ * @file logger.c
+ * @brief A minimal variadic logger that writes to stderr
+ *        一个将日志写入 stderr 的极简可变参数日志器
+ */
 #include <stdarg.h>
 #include <stdio.h>
 
+// Format and print a log line to stderr as "[LEVEL] message"
+// 将日志行格式化为 "[LEVEL] message" 并打印到 stderr
 void zl_log(const char *level, const char *fmt, ...) {
     va_list args;
     char buffer[1024];

@@ -1,7 +1,14 @@
-//
-// Created by maks on 08.11.2023.
-//
-
+/**
+ * @file swap_interval_no_egl.c
+ * @brief Set the swap interval (vsync) on an ANativeWindow without using EGL
+ *        在不使用 EGL 的情况下为 ANativeWindow 设置交换间隔（垂直同步）
+ *
+ * This reimplements the internal ANativeWindow struct layout (copied from the
+ * AOSP source) so that setSwapInterval can be called directly, which is needed
+ * for renderers that do not go through EGL (e.g. OSMesa / Zink).
+ * 这里重新实现了内部 ANativeWindow 结构体布局（从 AOSP 源码复制），
+ * 以便直接调用 setSwapInterval。这对于不经过 EGL 的渲染器（如 OSMesa / Zink）是必需的。
+ */
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
@@ -30,6 +37,7 @@ typedef struct android_native_base_t
     ANDROID_NATIVE_MAKE_CONSTANT('_','w','n','d')
 // endregion
 struct ANativeWindowBuffer; // opaque, actually an internal system struct but we don't use it
+// 不透明类型，实际上是内部系统结构体，但我们不使用它
 
 // Taken from https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/libs/nativewindow/include/system/window.h
 // region ANativeWindow struct definition
@@ -221,6 +229,9 @@ struct ANativeWindow_real
 };
 // endregion
 
+// Set the swap interval (vsync) on the given native window by calling its
+// internal setSwapInterval hook directly (bypassing EGL)
+// 通过直接调用内部 setSwapInterval 钩子（绕过 EGL）来设置给定原生窗口的交换间隔（垂直同步）
 void setNativeWindowSwapInterval(struct ANativeWindow* nativeWindow, int swapInterval) {
     // BufferQueue 同步模式下 dequeueBuffer 按垂直同步信号阻塞，持续帧率会被锁在屏幕刷新率；
     // 交换间隔 0 会让 Surface 切入异步模式（生产者不再阻塞），因此关闭垂直同步时必须显式置 0

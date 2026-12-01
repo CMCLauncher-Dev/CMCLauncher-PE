@@ -1,7 +1,15 @@
-//
-// Created by Vera-Firefly on 20.08.2024.
-//
-
+/**
+ * @file virgl_bridge.c
+ * @brief VirGL (Vulkan-based) rendering bridge implementation
+ *        VirGL（基于 Vulkan）渲染桥接实现
+ *
+ * Runs the VirGL test server (libvirgl_test_server.so) in a background thread
+ * which presents via its own EGL surface, while the client renders into an
+ * OSMesa color buffer that the server consumes.
+ * 在后台线程中运行 VirGL 测试服务器（libvirgl_test_server.so），
+ * 它通过自身的 EGL 表面进行呈现，而客户端则渲染到服务器所消费的
+ * OSMesa 颜色缓冲区中。
+ */
 #include <android/native_window.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -16,9 +24,13 @@
 #include "osmesa_loader.h"
 #include "renderer_config.h"
 
+// Function pointers into the VirGL test server library
+// 指向 VirGL 测试服务器库的函数指针
 int (*vtest_main_p)(int argc, char **argv);
 void (*vtest_swap_buffers_p)(void);
 
+// The OSMesa context used by the VirGL client
+// VirGL 客户端使用的 OSMesa 上下文
 static OSMesaContext virgl_context;
 
 // OSMesa 要求一块可写的用户缓冲区作为颜色缓冲（宽*高*4 字节）。
@@ -28,6 +40,10 @@ static void *virgl_framebuffer = NULL;
 static int virgl_fb_width = 0;
 static int virgl_fb_height = 0;
 
+// Ensure a framebuffer of the given size exists, reallocating if needed.
+// On allocation failure the old buffer is left untouched (returns NULL),
+// and the caller skips this binding.
+// 确保存在指定大小的帧缓冲区，必要时重新分配。
 // 分配失败时保留旧缓冲不动（返回 NULL），调用方据此跳过本次绑定
 static void *virgl_ensure_framebuffer(int width, int height) {
     if (virgl_framebuffer != NULL && virgl_fb_width == width && virgl_fb_height == height) {
@@ -45,6 +61,9 @@ static void *virgl_ensure_framebuffer(int width, int height) {
     return virgl_framebuffer;
 }
 
+// Background thread entry: make the EGL context current and start the
+// VirGL test server's main loop
+// 后台线程入口：使 EGL 上下文成为当前上下文并启动 VirGL 测试服务器的主循环
 void *egl_make_current(void *window) {
     if (pojav_environ->config_renderer == RENDERER_VIRGL)
     {
@@ -68,6 +87,8 @@ void *egl_make_current(void *window) {
     }
 }
 
+// Load the VirGL test server library and resolve its symbols
+// 加载 VirGL 测试服务器库并解析其符号
 bool loadSymbolsVirGL() {
     dlsym_OSMesa();
     dlsym_EGL();
@@ -89,6 +110,9 @@ bool loadSymbolsVirGL() {
     return true;
 }
 
+// Initialize the VirGL bridge: set up the EGL display/surface and start the
+// test server thread
+// 初始化 VirGL 桥接：设置 EGL 显示/表面并启动测试服务器线程
 int virglInit() {
     if (pojav_environ->config_renderer != RENDERER_VIRGL)
         return 0;
@@ -186,6 +210,8 @@ int virglInit() {
     return 0;
 }
 
+// Create a new OSMesa context for the VirGL client, optionally sharing
+// 为 VirGL 客户端创建新的 OSMesa 上下文，可选择共享
 void *virglCreateContext(void *contextSrc) {
     printf("OSMDroid: generating context\n");
 
@@ -204,12 +230,16 @@ void *virglCreateContext(void *contextSrc) {
     return context;
 }
 
+// Return the current VirGL (OSMesa) context
+// 返回当前的 VirGL（OSMesa）上下文
 void *virglGetCurrentContext() {
     return virgl_context;
 }
 
 static bool onMakeCurrent = false;
 
+// Make the VirGL context current against a freshly ensured framebuffer
+// 使 VirGL 上下文针对新确保的帧缓冲区成为当前上下文
 void virglMakeCurrent(void *window) {
     if (!onMakeCurrent)
         printf("OSMDroid: making current\n");
@@ -235,11 +265,15 @@ void virglMakeCurrent(void *window) {
     }
 }
 
+// Swap buffers: finish GL and ask the VirGL server to present
+// 交换缓冲区：完成 GL 并请求 VirGL 服务器进行呈现
 void virglSwapBuffers() {
     glFinish_p();
     vtest_swap_buffers_p();
 }
 
+// Set the swap interval (vsync)
+// 设置交换间隔（垂直同步）
 void virglSwapInterval(int interval) {
     eglSwapInterval_p(potatoBridge.eglDisplay, interval);
 }

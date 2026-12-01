@@ -1,3 +1,15 @@
+/**
+ * @file gl_bridge.c
+ * @brief GL (EGL) rendering bridge implementation
+ *        GL（EGL）渲染桥接实现
+ *
+ * Manages the EGL display, context and window surface for the GL renderer,
+ * including handling surface recreation when the Android window changes and
+ * falling back to a 1x1 pbuffer when no native surface is available.
+ * 管理 GL 渲染器的 EGL 显示、上下文与窗口表面，
+ * 包括在 Android 窗口变化时重建表面，
+ * 以及在没有原生表面时回退到 1x1 pbuffer。
+ */
 #include <EGL/egl.h>
 #include <android/log.h>
 #include <android/native_window.h>
@@ -12,24 +24,30 @@
 #include "gl_bridge.h"
 #include "egl_loader.h"
 
-//
-// Created by maks on 17.09.2022.
-//
-
 static const char* g_LogTag = "GLBridge";
+// The currently active render window, per thread
+// 当前活动的渲染窗口（每线程）
 static __thread gl_render_window_t* currentBundle;
+// The global EGL display
+// 全局 EGL 显示
 static EGLDisplay g_EglDisplay;
 
+// eglMakeCurrent wrapper that prefers the SimpleFPEWrapper-overridden version
+// eglMakeCurrent 包装器，优先使用被 SimpleFPEWrapper 覆盖的版本
 static EGLBoolean bridge_eglMakeCurrent(EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLContext ctx) {
     if (sfpew_eglMakeCurrent_p != NULL) return sfpew_eglMakeCurrent_p(dpy, draw, read, ctx);
     return eglMakeCurrent_p(dpy, draw, read, ctx);
 }
 
+// eglSwapBuffers wrapper that prefers the SimpleFPEWrapper-overridden version
+// eglSwapBuffers 包装器，优先使用被 SimpleFPEWrapper 覆盖的版本
 static EGLBoolean bridge_eglSwapBuffers(EGLDisplay dpy, EGLSurface draw) {
     if (sfpew_eglSwapBuffers_p != NULL) return sfpew_eglSwapBuffers_p(dpy, draw);
     return eglSwapBuffers_p(dpy, draw);
 }
 
+// eglCreateContext wrapper that prefers the SimpleFPEWrapper-overridden version
+// eglCreateContext 包装器，优先使用被 SimpleFPEWrapper 覆盖的版本
 static EGLContext bridge_eglCreateContext(EGLDisplay dpy, EGLConfig config, EGLContext share_list,
                                           const EGLint *attrib_list) {
     if (sfpew_eglCreateContext_p != NULL)
@@ -37,6 +55,8 @@ static EGLContext bridge_eglCreateContext(EGLDisplay dpy, EGLConfig config, EGLC
     return eglCreateContext_p(dpy, config, share_list, attrib_list);
 }
 
+// Initialize the EGL display and return whether it succeeded
+// 初始化 EGL 显示并返回是否成功
 bool gl_init() {
     dlsym_EGL();
     g_EglDisplay = eglGetDisplay_p(EGL_DEFAULT_DISPLAY);
@@ -56,10 +76,14 @@ bool gl_init() {
     return true;
 }
 
+// Return the currently active render window
+// 返回当前活动的渲染窗口
 gl_render_window_t* gl_get_current() {
     return currentBundle;
 }
 
+// Query the current display dimensions via the EGL surface (used by GL4ES)
+// 通过 EGL 表面查询当前显示尺寸（供 GL4ES 使用）
 static void gl4esi_get_display_dimensions(int* width, int* height) {
     if (currentBundle == NULL) goto zero;
     EGLSurface surface = currentBundle->surface;
@@ -73,6 +97,8 @@ static void gl4esi_get_display_dimensions(int* width, int* height) {
     *height = 0;
 }
 
+// Create a new render window bundle with its own EGL context
+// 创建带有独立 EGL 上下文的新渲染窗口束
 gl_render_window_t* gl_init_context(gl_render_window_t *share) {
     gl_render_window_t* bundle = malloc(sizeof(gl_render_window_t));
     memset(bundle, 0, sizeof(gl_render_window_t));
@@ -138,6 +164,10 @@ gl_render_window_t* gl_init_context(gl_render_window_t *share) {
     return bundle;
 }
 
+// (Re)create the EGL surface for the bundle, switching to a new native surface
+// if one is pending, or falling back to a 1x1 pbuffer when none is available
+// 为束（重新）创建 EGL 表面：若有待切换的新原生表面则切换，
+// 否则在没有可用表面时回退到 1x1 pbuffer
 void gl_swap_surface(gl_render_window_t* bundle) {
     // 有新 Surface 待切换，这里直接切换
     if (bundle->newNativeSurface != NULL)
@@ -187,6 +217,8 @@ void gl_swap_surface(gl_render_window_t* bundle) {
     bundle->surface = eglCreatePbufferSurface_p(g_EglDisplay, bundle->config, pbuffer_attrs);
 }
 
+// Make the given render window current, tracking the main window bundle
+// 使给定的渲染窗口成为当前窗口，并跟踪主窗口束
 void gl_make_current(gl_render_window_t* bundle) {
 
     if (bundle == NULL)
@@ -225,6 +257,8 @@ void gl_make_current(gl_render_window_t* bundle) {
 
 }
 
+// Swap the front and back buffers, recreating the surface if the window changed
+// 交换前后缓冲区，若窗口已变化则重建表面
 void gl_swap_buffers() {
     if (currentBundle->state == STATE_RENDERER_NEW_WINDOW)
     {
@@ -250,6 +284,8 @@ void gl_swap_buffers() {
 
 }
 
+// Mark the main window bundle as needing a new window (surface)
+// 将主窗口束标记为需要新窗口（表面）
 void gl_setup_window() {
     if (pojav_environ->mainWindowBundle != NULL)
     {
@@ -259,10 +295,14 @@ void gl_setup_window() {
     }
 }
 
+// Set the swap interval (vsync)
+// 设置交换间隔（垂直同步）
 void gl_swap_interval(int swapInterval) {
     eglSwapInterval_p(g_EglDisplay, swapInterval);
 }
 
+// JNI entry point: wire up the GL4ES display-dimension callback
+// JNI 入口点：连接 GL4ES 的显示尺寸回调
 JNIEXPORT void JNICALL
 Java_org_lwjgl_opengl_PojavRendererInit_nativeInitGl4esInternals(JNIEnv *env, jclass clazz,
                                                             jobject function_provider) {
@@ -279,4 +319,3 @@ Java_org_lwjgl_opengl_PojavRendererInit_nativeInitGl4esInternals(JNIEnv *env, jc
 
 #undef GETSYM
 }
-

@@ -1,6 +1,15 @@
-//
-// Created by maks on 21.09.2022.
-//
+/**
+ * @file egl_loader.c
+ * @brief Dynamically load the EGL library and resolve its entry points
+ *        动态加载 EGL 库并解析其入口点
+ *
+ * The EGL library name is chosen from environment variables (LIBGL_GLES,
+ * POJAVEXEC_EGL) with a fallback to libEGL.so. When the SimpleFPEWrapper layer
+ * is enabled, a few entry points are additionally resolved through it.
+ * EGL 库名从环境变量（LIBGL_GLES、POJAVEXEC_EGL）中选择，
+ * 回退到 libEGL.so。启用 SimpleFPEWrapper 层时，
+ * 还会通过它额外解析若干入口点。
+ */
 #include <stddef.h>
 #include <stdlib.h>
 #include <dlfcn.h>
@@ -8,6 +17,8 @@
 #include "br_loader.h"
 #include "egl_loader.h"
 
+// Function pointers for the EGL entry points (resolved in dlsym_EGL)
+// EGL 入口点的函数指针（在 dlsym_EGL 中解析）
 EGLBoolean (*eglMakeCurrent_p) (EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLContext ctx);
 EGLBoolean (*eglDestroyContext_p) (EGLDisplay dpy, EGLContext ctx);
 EGLBoolean (*eglDestroySurface_p) (EGLDisplay dpy, EGLSurface surface);
@@ -27,11 +38,15 @@ EGLContext (*eglCreateContext_p) (EGLDisplay dpy, EGLConfig config, EGLContext s
 EGLBoolean (*eglSwapInterval_p) (EGLDisplay dpy, EGLint interval);
 EGLSurface (*eglGetCurrentSurface_p) (EGLint readdraw);
 EGLBoolean (*eglQuerySurface_p)(EGLDisplay display, EGLSurface surface, EGLint attribute, EGLint * value);
+// Function pointers for the SimpleFPEWrapper-overridden EGL entry points
+// 被 SimpleFPEWrapper 覆盖的 EGL 入口点函数指针
 EGLContext (*sfpew_eglCreateContext_p) (EGLDisplay dpy, EGLConfig config, EGLContext share_list, const EGLint *attrib_list);
 EGLBoolean (*sfpew_eglDestroyContext_p) (EGLDisplay dpy, EGLContext ctx);
 EGLBoolean (*sfpew_eglMakeCurrent_p) (EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLContext ctx);
 EGLBoolean (*sfpew_eglSwapBuffers_p) (EGLDisplay dpy, EGLSurface draw);
 
+// Load the EGL library and resolve all entry points into the pointers above
+// 加载 EGL 库并将所有入口点解析到上述指针
 void dlsym_EGL() {
     void* dl_handle = NULL;
     char* eglName = NULL;
@@ -73,6 +88,9 @@ void dlsym_EGL() {
     eglGetCurrentSurface_p = GLGetProcAddress(dl_handle,"eglGetCurrentSurface");
     eglQuerySurface_p = GLGetProcAddress(dl_handle, "eglQuerySurface");
 
+    // If the SimpleFPEWrapper layer is enabled, resolve a few entry points
+    // through it so they get wrapped
+    // 若启用了 SimpleFPEWrapper 层，则通过它解析若干入口点以使其被包装
     if (getenv("SFPEW_LAYER") != NULL) {
         void* wrapper = dlopen("libSimpleFPEWrapper.so", RTLD_NOW | RTLD_LOCAL);
         void* (*sfpew_get_proc)(const char*) =
