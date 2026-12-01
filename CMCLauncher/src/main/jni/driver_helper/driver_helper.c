@@ -1,6 +1,15 @@
-//
-// Created by Vera-Firefly on 17.01.2025.
-//
+/**
+ * @file driver_helper.c
+ * @brief Helpers for detecting Adreno GPUs and loading the Turnip Vulkan driver
+ *        用于检测 Adreno GPU 并加载 Turnip Vulkan 驱动的工具
+ *
+ * When ADRENO_POSSIBLE is defined, this provides checkAdrenoGraphics() to detect
+ * Qualcomm Adreno hardware and loadTurnipVulkan() to load the Turnip (freedreno)
+ * Vulkan driver via the linker namespace bypass.
+ * 当定义了 ADRENO_POSSIBLE 时，本文件提供 checkAdrenoGraphics() 用于检测
+ * Qualcomm Adreno 硬件，以及 loadTurnipVulkan() 用于通过链接器命名空间绕过
+ * 加载 Turnip（freedreno）Vulkan 驱动。
+ */
 #include <EGL/egl.h>
 #include <stdbool.h>
 #include <string.h>
@@ -13,6 +22,9 @@
 //#define ADRENO_POSSIBLE
 #ifdef ADRENO_POSSIBLE
 
+// Detect whether the device uses a Qualcomm Adreno GPU by querying the
+// GL vendor/renderer strings through a temporary EGL context
+// 通过临时 EGL 上下文查询 GL 供应商/渲染器字符串，检测设备是否使用 Qualcomm Adreno GPU
 bool checkAdrenoGraphics() {
     EGLDisplay eglDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (eglDisplay == EGL_NO_DISPLAY || eglInitialize(eglDisplay, NULL, NULL) != EGL_TRUE) 
@@ -58,6 +70,10 @@ bool checkAdrenoGraphics() {
     return is_adreno;
 }
 
+// Load the Turnip (freedreno) Vulkan driver, only on Adreno hardware.
+// Returns a handle to libvulkan.so on success, or NULL on failure.
+// 仅在 Adreno 硬件上加载 Turnip（freedreno）Vulkan 驱动。
+// 成功时返回 libvulkan.so 的句柄，失败时返回 NULL。
 void* loadTurnipVulkan(const char* driver_path, const char* native_dir, const char* cache_dir) {
     if (!checkAdrenoGraphics())
         return NULL;
