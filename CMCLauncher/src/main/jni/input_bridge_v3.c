@@ -8,6 +8,13 @@
  *
  * 
  * - Implements glfwSetCursorPos() to handle grab camera pos correctly.
+ *
+ * V3 输入桥实现。
+ * 状态：
+ * - 开发中
+ * - 带有一些 bug 可用：
+ *  + 模组版本会出现损坏的问题..
+ * - 实现了 glfwSetCursorPos() 以正确处理抓取相机位置。
  */
  
 #include <assert.h>
@@ -25,6 +32,8 @@
 #include "utils.h"
 #include "environ/environ.h"
 
+// Input event type identifiers
+// 输入事件类型标识
 #define EVENT_TYPE_CHAR 1000
 #define EVENT_TYPE_CHAR_MODS 1001
 #define EVENT_TYPE_CURSOR_ENTER 1002
@@ -34,7 +43,8 @@
 
 static void registerFunctions(JNIEnv *env);
 
-
+// Notify the launcher of an input event; returns whether it was handled
+// 通知 launcher 一个输入事件；返回是否已处理
 JNIEXPORT jboolean JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeNotifyLauncher(JNIEnv* env, __attribute__((unused)) jclass clazz, jint type, jintArray action) {
     TRY_ATTACH_ENV(dvm_env, pojav_environ->dalvikJavaVMPtr, "nativeNotifyLauncher failed!\n",);
     jboolean result = (*dvm_env)->CallStaticBooleanMethod(dvm_env, pojav_environ->bridgeClazz,
@@ -47,6 +57,12 @@ JNIEXPORT jboolean JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeNotifyLaunch
     return result;
 }
 
+// JNI_OnLoad: called once per JVM that loads this library.
+// The first call is from Dalvik/ART (the launcher); the second is from the
+// game's OpenJDK JVM, where the exec hooks and LWJGL dlopen hook are installed.
+// JNI_OnLoad：每个加载本库的 JVM 各调用一次。
+// 第一次调用来自 Dalvik/ART（launcher）；第二次来自游戏的 OpenJDK JVM，
+// 在其中安装 exec 钩子和 LWJGL dlopen 钩子。
 jint JNI_OnLoad(JavaVM* vm, __attribute__((unused)) void* reserved) {
     if (pojav_environ->dalvikJavaVMPtr == NULL) {
         LOG_TO_I("<%s> %s", "Native", "Saving DVM environ...");
@@ -82,6 +98,22 @@ jint JNI_OnLoad(JavaVM* vm, __attribute__((unused)) void* reserved) {
 }
 
 /**
+ * Resolve the GLFW bridge's classes, method IDs and key buffers, to be called
+ * on demand by GLFW.<clinit> and the render thread.
+ *
+ * Must run after libpojavexec has finished loading; it cannot go in JNI_OnLoad:
+ * at that point the GLFW class is not yet initialized, and FindClass would
+ * trigger its <clinit>, which calls System.loadLibrary("pojavexec") again,
+ * re-entering the not-yet-returned JNI_OnLoad and crashing.
+ * Only the calling thread's own JNIEnv may be used (the passed-in env, obtained
+ * via GetEnv if needed): the cached runtimeJNIEnvPtr_JRE belongs to the thread
+ * that first loaded pojavexec, and a mod may trigger GLFW class initialization
+ * earlier on another thread; reusing that pointer across threads is undefined
+ * behavior and makes FindClass fail.
+ * Safe to call repeatedly: returns immediately if already initialized; if any
+ * member fails to resolve within a single attempt, no global state is written,
+ * leaving it to be retried next time on a valid thread.
+ *
  * 解析 GLFW 桥所需的类、方法 ID 与按键缓冲，供 GLFW.<clinit> 与渲染线程按需调用。
  *
  * 必须在 libpojavexec 完成加载后运行，不能放进 JNI_OnLoad：此时 GLFW 类尚未初始化，
@@ -143,10 +175,15 @@ jboolean ensureGlfwNativeBridgeInitialized(JNIEnv *env) {
     return JNI_TRUE;
 }
 
+// JNI entry point: initialize the GLFW native bridge
+// JNI 入口：初始化 GLFW 原生桥
 JNIEXPORT void JNICALL Java_org_lwjgl_glfw_GLFW_nativeInitializeGLFWNativeBridge(JNIEnv* env, __attribute__((unused)) jclass clazz) {
     ensureGlfwNativeBridgeInitialized(env);
 }
 
+// Macro to generate the nglfwSet<NAME>Callback JNI functions, which store the
+// given callback pointer and return the previous one
+// 宏：生成 nglfwSet<NAME>Callback JNI 函数，保存给定的回调指针并返回旧指针
 #define ADD_CALLBACK_WWIN(NAME) \
 JNIEXPORT jlong JNICALL Java_org_lwjgl_glfw_GLFW_nglfwSet##NAME##Callback(JNIEnv * env, jclass cls, jlong window, jlong callbackptr) { \
     void** oldCallback = (void**) &pojav_environ->GLFW_invoke_##NAME; \
@@ -166,6 +203,8 @@ ADD_CALLBACK_WWIN(WindowSize)
 
 #undef ADD_CALLBACK_WWIN
 
+// Notify the game JVM of a monitor size change
+// 通知游戏 JVM 显示器尺寸变化
 void updateMonitorSize(int width, int height) {
     if (pojav_environ->glfwThreadVmEnv == NULL || pojav_environ->vmGlfwClass == NULL) {
         LOG_TO_E("<%s> %s", "Native", "updateMonitorSize: GLFW bridge is not initialized, skipped");
@@ -176,6 +215,8 @@ void updateMonitorSize(int width, int height) {
             pojav_environ->method_internalChangeMonitorSize, width, height);
 }
 
+// Notify the game JVM that a window's size changed
+// 通知游戏 JVM 某窗口尺寸变化
 void updateWindowSize(void *window) {
     if (pojav_environ->glfwThreadVmEnv == NULL || pojav_environ->vmGlfwClass == NULL) {
         LOG_TO_E("<%s> %s", "Native", "updateWindowSize: GLFW bridge is not initialized, skipped");
@@ -186,6 +227,8 @@ void updateWindowSize(void *window) {
             pojav_environ->method_internalWindowSizeChanged, (jlong) window);
 }
 
+// Pump queued input events to the given window (called per window)
+// 将排队的输入事件泵送到指定窗口（每个窗口调用一次）
 void pojavPumpEvents(void* window) {
     if(pojav_environ->shouldUpdateMouse) {
         pojav_environ->GLFW_invoke_CursorPos(window, floor(pojav_environ->cursorX),
@@ -230,6 +273,7 @@ void pojavPumpEvents(void* window) {
 }
 
 /** Prepare the library for sending out callbacks to all windows */
+// 准备向所有窗口发送回调
 void pojavStartPumping() {
     size_t counter = atomic_load_explicit(&pojav_environ->eventCounter, memory_order_acquire);
     size_t index = pojav_environ->outEventIndex;
@@ -257,6 +301,7 @@ void pojavStartPumping() {
 }
 
 /** Prepare the library for the next round of new events */
+// 准备下一轮新事件
 void pojavStopPumping() {
     pojav_environ->outEventIndex = pojav_environ->outTargetIndex;
 
@@ -273,6 +318,8 @@ void pojavStopPumping() {
     }
 }
 
+// Get the cursor position (direct buffer variant)
+// 获取光标位置（直接缓冲区变体）
 JNIEXPORT void JNICALL
 Java_org_lwjgl_glfw_GLFW_nglfwGetCursorPos(JNIEnv *env, __attribute__((unused)) jclass clazz, __attribute__((unused)) jlong window, jobject xpos,
                                           jobject ypos) {
@@ -280,11 +327,15 @@ Java_org_lwjgl_glfw_GLFW_nglfwGetCursorPos(JNIEnv *env, __attribute__((unused)) 
     *(double*)(*env)->GetDirectBufferAddress(env, ypos) = pojav_environ->cursorY;
 }
 
+// Get the cursor position (CriticalNative variant)
+// 获取光标位置（CriticalNative 变体）
 JNIEXPORT void JNICALL JavaCritical_org_lwjgl_glfw_GLFW_nglfwGetCursorPosA(__attribute__((unused)) jlong window, jint lengthx, jdouble* xpos, jint lengthy, jdouble* ypos) {
     *xpos = pojav_environ->cursorX;
     *ypos = pojav_environ->cursorY;
 }
 
+// Get the cursor position (double array variant)
+// 获取光标位置（double 数组变体）
 JNIEXPORT void JNICALL
 Java_org_lwjgl_glfw_GLFW_nglfwGetCursorPosA(JNIEnv *env, __attribute__((unused)) jclass clazz, __attribute__((unused)) jlong window,
                                             jdoubleArray xpos, jdoubleArray ypos) {
@@ -292,12 +343,16 @@ Java_org_lwjgl_glfw_GLFW_nglfwGetCursorPosA(JNIEnv *env, __attribute__((unused))
     (*env)->SetDoubleArrayRegion(env, ypos, 0,1, &pojav_environ->cursorY);
 }
 
+// Set the cursor position (CriticalNative variant); used to handle grab camera pos
+// 设置光标位置（CriticalNative 变体）；用于处理抓取相机位置
 JNIEXPORT void JNICALL JavaCritical_org_lwjgl_glfw_GLFW_glfwSetCursorPos(__attribute__((unused)) jlong window, jdouble xpos,
                                                                          jdouble ypos) {
     pojav_environ->cLastX = pojav_environ->cursorX = xpos;
     pojav_environ->cLastY = pojav_environ->cursorY = ypos;
 }
 
+// Set the cursor position (JNI variant)
+// 设置光标位置（JNI 变体）
 JNIEXPORT void JNICALL
 Java_org_lwjgl_glfw_GLFW_glfwSetCursorPos(__attribute__((unused)) JNIEnv *env, __attribute__((unused)) jclass clazz, __attribute__((unused)) jlong window, jdouble xpos,
                                           jdouble ypos) {
@@ -306,6 +361,8 @@ Java_org_lwjgl_glfw_GLFW_glfwSetCursorPos(__attribute__((unused)) JNIEnv *env, _
 
 
 
+// Enqueue an input event into the ring buffer
+// 将输入事件入队到环形缓冲区
 void sendData(int type, int i1, int i2, int i3, int i4) {
     GLFWInputEvent *event = &pojav_environ->events[pojav_environ->inEventIndex];
     event->type = type;
@@ -326,6 +383,11 @@ void sendData(int type, int i1, int i2, int i3, int i4) {
  * which will hang the crappy EMUI linker by dlopen()ing inside of dl_iterate_phdr().
  * @return 0, to make the parent Java function return null immediately.
  * For reference: https://github.com/PojavLauncherTeam/lwjgl3/blob/fix_huawei_hang/modules/lwjgl/core/src/main/java/org/lwjgl/system/SharedLibraryUtil.java
+ *
+ * 本函数作为 SharedLibraryUtil.getLibraryPath() 的替代，直接返回 0
+ * （从而使父 Java 函数返回 null）。这样做是为了避免使用 LWJGL 的默认函数，
+ * 后者会在 dl_iterate_phdr() 内部 dlopen()，导致糟糕的 EMUI 链接器挂起。
+ * @return 0，使父 Java 函数立即返回 null。
  */
 jint getLibraryPath_fix(__attribute__((unused)) JNIEnv *env,
                         __attribute__((unused)) jclass class,
@@ -337,6 +399,7 @@ jint getLibraryPath_fix(__attribute__((unused)) JNIEnv *env,
 
 /**
  * Install the linker hang mitigation that is meant to prevent linker hangs on old EMUI firmware.
+ * 安装链接器挂起缓解措施，用于防止旧 EMUI 固件上的链接器挂起。
  */
 void installEMUIIteratorMititgation() {
     if(getenv("POJAV_EMUI_ITERATOR_MITIGATE") == NULL) return;
@@ -357,6 +420,8 @@ void installEMUIIteratorMititgation() {
     }
 }
 
+// Set whether to use the input stack queue (CriticalNative variant)
+// 设置是否使用输入栈队列（CriticalNative 变体）
 void critical_set_stackqueue(jboolean use_input_stack_queue) {
     pojav_environ->isUseStackQueueCall = (int) use_input_stack_queue;
 }
@@ -365,6 +430,8 @@ void noncritical_set_stackqueue(__attribute__((unused)) JNIEnv *env, __attribute
     critical_set_stackqueue(use_input_stack_queue);
 }
 
+// Access the Android clipboard (copy/paste) from the game JVM
+// 从游戏 JVM 访问 Android 剪贴板（复制/粘贴）
 JNIEXPORT jstring JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeClipboard(JNIEnv* env, __attribute__((unused)) jclass clazz, jint action, jbyteArray copySrc) {
 #ifdef DEBUG
     LOGD("Debug: Clipboard access is going on\n", pojav_environ->isUseStackQueueCall);
@@ -399,6 +466,8 @@ JNIEXPORT jstring JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeClipboard(JNI
     return pasteDst;
 }
 
+// Set whether input is ready (CriticalNative variant); returns whether the stack queue is used
+// 设置输入是否就绪（CriticalNative 变体）；返回是否使用栈队列
 JNIEXPORT jboolean JNICALL JavaCritical_org_lwjgl_glfw_CallbackBridge_nativeSetInputReady(jboolean inputReady) {
 #ifdef DEBUG
     LOGD("Debug: Changing input state, isReady=%d, pojav_environ->isUseStackQueueCall=%d\n", inputReady, pojav_environ->isUseStackQueueCall);
@@ -412,17 +481,23 @@ JNIEXPORT jboolean JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSetInputRead
     return JavaCritical_org_lwjgl_glfw_CallbackBridge_nativeSetInputReady(inputReady);
 }
 
+// Notify the launcher of a grab state change
+// 通知 launcher 抓取状态变化
 JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSetGrabbing(__attribute__((unused)) JNIEnv* env, __attribute__((unused)) jclass clazz, jboolean grabbing) {
     TRY_ATTACH_ENV(dvm_env, pojav_environ->dalvikJavaVMPtr, "nativeSetGrabbing failed!\n", return;);
     (*dvm_env)->CallStaticVoidMethod(dvm_env, pojav_environ->bridgeClazz, pojav_environ->method_onGrabStateChanged, grabbing);
     pojav_environ->isGrabbing = grabbing;
 }
 
+// Return a pointer to the gamepad state
+// 返回手柄状态指针
 JNIEXPORT jlong JNICALL
 Java_org_lwjgl_glfw_GLFW_internalGetGamepadDataPointer(__attribute__((unused)) JNIEnv* env, __attribute__((unused)) jclass clazz) {
     return (jlong)(intptr_t)&pojav_environ->gamepadState;
 }
 
+// Enable gamepad direct input (notify the launcher)
+// 启用手柄直接输入（通知 launcher）
 JNIEXPORT jboolean JNICALL
 Java_org_lwjgl_glfw_CallbackBridge_nativeEnableGamepadDirectInput(__attribute__((unused)) JNIEnv* env, __attribute__((unused)) jclass clazz) {
     TRY_ATTACH_ENV(dvm_env, pojav_environ->dalvikJavaVMPtr, "nativeEnableGamepadDirectInput failed!\n", return JNI_FALSE;);
@@ -430,6 +505,8 @@ Java_org_lwjgl_glfw_CallbackBridge_nativeEnableGamepadDirectInput(__attribute__(
     return JNI_TRUE;
 }
 
+// Initialize the SDL controller subsystems (gamepad/joystick/events)
+// 初始化 SDL 手柄子系统（手柄/摇杆/事件）
 JNIEXPORT void JNICALL
 Java_com_cmc_launcher_game_sdl_SdlBridge_initializeControllerSubsystems(__attribute__((unused)) JNIEnv* env, __attribute__((unused)) jclass clazz) {
     typedef int (*SDL_Init_Func)(unsigned int flags);
@@ -448,6 +525,7 @@ Java_com_cmc_launcher_game_sdl_SdlBridge_initializeControllerSubsystems(__attrib
     LOG_TO_I("<%s> %s", "SDL", "initializeControllerSubsystems: SDL controller subsystems initialized");
 }
 
+// --- SDL text input channel (managed by the launcher, so the launcher side can explicitly invoke the IME) ---
 // --- SDL 文本输入通道（启动器代管，供启动器侧显式唤起输入法） ---
 // 参考 Fold Craft Launcher（https://github.com/FCL-Team/FoldCraftLauncher/blob/cacd666292d9646ceb622c39b82123d8671e5b41/FCL/src/main/jni/input_bridge_v3.c）
 
@@ -459,13 +537,19 @@ typedef bool (*sdlStopTextInput_t)(SDL_Window *);
 typedef bool (*sdlIsTextInputActive_t)(SDL_Window *);
 typedef bool (*sdlRunOnMainThread_t)(SDL_MainThreadCallback, void *, bool);
 
+// SDL primary window pointer, synced by exithook/sdl_hook.c on window create/destroy
+// (the two libraries are not reverse-linked; it is back-filled via an exported function)
 // SDL 主窗口指针，由 exithook/sdl_hook.c 在窗口创建/销毁时同步（两库不反链接，经导出函数回填）
 static SDL_Window *sSdlPrimaryWindow = NULL;
 
+// Set the SDL primary window (called from sdl_hook.c)
+// 设置 SDL 主窗口（由 sdl_hook.c 调用）
 void sdlBridgeSetPrimaryWindow(struct SDL_Window *window) {
     sSdlPrimaryWindow = window;
 }
 
+// Main-thread callback that starts/stops SDL text input
+// 启动/停止 SDL 文本输入的主线程回调
 static void sdlTextInputMainThreadCallback(void *userdata) {
     void *handle = dlopen("libSDL3.so", RTLD_NOW);
     if (handle == NULL) return;
@@ -482,12 +566,16 @@ static void sdlTextInputMainThreadCallback(void *userdata) {
     }
 }
 
+// Whether the SDL render path is active (an SDL window has been created)
+// SDL 渲染路径是否激活（已创建 SDL 窗口）
 JNIEXPORT jboolean JNICALL
 Java_com_cmc_launcher_game_sdl_SdlBridge_isSdlRenderActive(__attribute__((unused)) JNIEnv* env, __attribute__((unused)) jclass clazz) {
     // SDL 渲染路径以首个 SDL 窗口创建为标志；仅手柄子系统初始化 SDL（MC 26.2 挂 Controlify）时无窗口
     return sSdlPrimaryWindow != NULL ? JNI_TRUE : JNI_FALSE;
 }
 
+// Set whether native text input is active (dispatched to the SDL main thread)
+// 设置原生文本输入是否激活（投递到 SDL 主线程）
 JNIEXPORT jboolean JNICALL
 Java_com_cmc_launcher_game_sdl_SdlBridge_setNativeTextInputActive(__attribute__((unused)) JNIEnv* env, __attribute__((unused)) jclass clazz, jboolean active) {
     if (sSdlPrimaryWindow == NULL) {
@@ -513,6 +601,8 @@ Java_com_cmc_launcher_game_sdl_SdlBridge_setNativeTextInputActive(__attribute__(
     return result ? JNI_TRUE : JNI_FALSE;
 }
 
+// Whether native text input is currently active
+// 原生文本输入当前是否激活
 JNIEXPORT jboolean JNICALL
 Java_com_cmc_launcher_game_sdl_SdlBridge_isNativeTextInputActive(__attribute__((unused)) JNIEnv* env, __attribute__((unused)) jclass clazz) {
     if (sSdlPrimaryWindow == NULL) return JNI_FALSE;
@@ -530,16 +620,22 @@ Java_com_cmc_launcher_game_sdl_SdlBridge_isNativeTextInputActive(__attribute__((
     return isActive(sSdlPrimaryWindow) ? JNI_TRUE : JNI_FALSE;
 }
 
+// Create a direct byte buffer over the gamepad button state
+// 在手柄按键状态上创建直接字节缓冲区
 JNIEXPORT jobject JNICALL
 Java_org_lwjgl_glfw_CallbackBridge_nativeCreateGamepadButtonBuffer(JNIEnv* env, __attribute__((unused)) jclass clazz) {
     return (*env)->NewDirectByteBuffer(env, pojav_environ->gamepadState.buttons, sizeof(pojav_environ->gamepadState.buttons));
 }
 
+// Create a direct byte buffer over the gamepad axis state
+// 在手柄摇杆状态上创建直接字节缓冲区
 JNIEXPORT jobject JNICALL
 Java_org_lwjgl_glfw_CallbackBridge_nativeCreateGamepadAxisBuffer(JNIEnv* env, __attribute__((unused)) jclass clazz) {
     return (*env)->NewDirectByteBuffer(env, pojav_environ->gamepadState.axes, sizeof(pojav_environ->gamepadState.axes));
 }
 
+// Notify the launcher of a cursor shape change
+// 通知 launcher 光标形状变化
 JNIEXPORT void JNICALL
 Java_org_lwjgl_glfw_CallbackBridge_nativeSetCursorShape(__attribute__((unused)) JNIEnv* env, __attribute__((unused)) jclass clazz, jint shape) {
     JNIEnv *dalvikEnv = NULL;
@@ -555,6 +651,8 @@ Java_org_lwjgl_glfw_CallbackBridge_nativeSetCursorShape(__attribute__((unused)) 
     }
 }
 
+// Send a character input event (CriticalNative variant)
+// 发送字符输入事件（CriticalNative 变体）
 jboolean critical_send_char(jchar codepoint) {
     if (pojav_environ->GLFW_invoke_Char && pojav_environ->isInputReady) {
         if (pojav_environ->isUseStackQueueCall) {
@@ -571,6 +669,8 @@ jboolean noncritical_send_char(__attribute__((unused)) JNIEnv* env, __attribute_
     return critical_send_char(codepoint);
 }
 
+// Send a character input event with modifier keys (CriticalNative variant)
+// 发送带修饰键的字符输入事件（CriticalNative 变体）
 jboolean critical_send_char_mods(jchar codepoint, jint mods) {
     if (pojav_environ->GLFW_invoke_CharMods && pojav_environ->isInputReady) {
         if (pojav_environ->isUseStackQueueCall) {
@@ -594,6 +694,8 @@ JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSendCursorEnter(
 }
 */
 
+// Send a cursor position input event (CriticalNative variant)
+// 发送光标位置输入事件（CriticalNative 变体）
 void critical_send_cursor_pos(jfloat x, jfloat y) {
 #ifdef DEBUG
     LOGD("Sending cursor position \n");
@@ -629,6 +731,8 @@ void noncritical_send_cursor_pos(__attribute__((unused)) JNIEnv* env, __attribut
    ({ __typeof__ (a) _a = (a); \
        __typeof__ (b) _b = (b); \
      _a > _b ? _a : _b; })
+// Send a key input event (CriticalNative variant)
+// 发送按键输入事件（CriticalNative 变体）
 void critical_send_key(jint key, jint scancode, jint action, jint mods) {
     if (pojav_environ->GLFW_invoke_Key && pojav_environ->isInputReady) {
         if (key >= 31 && key <= 348 && pojav_environ->keyDownBuffer != NULL) {
@@ -645,6 +749,8 @@ void noncritical_send_key(__attribute__((unused)) JNIEnv* env, __attribute__((un
     critical_send_key(key, scancode, action, mods);
 }
 
+// Send a mouse button input event (CriticalNative variant)
+// 发送鼠标按键输入事件（CriticalNative 变体）
 void critical_send_mouse_button(jint button, jint action, jint mods) {
     if (pojav_environ->GLFW_invoke_MouseButton && pojav_environ->isInputReady) {
         if (button >= 0 && button < 8 && pojav_environ->mouseDownBuffer != NULL) {
@@ -662,6 +768,8 @@ void noncritical_send_mouse_button(__attribute__((unused)) JNIEnv* env, __attrib
     critical_send_mouse_button(button, action, mods);
 }
 
+// Reset the input state (clear key/mouse down buffers)
+// 重置输入状态（清空按键/鼠标按下缓冲区）
 void critical_reset_input_state(void) {
     if (pojav_environ->keyDownBuffer != NULL) {
         memset(pojav_environ->keyDownBuffer, 0, 318);
@@ -675,6 +783,8 @@ void noncritical_reset_input_state(__attribute__((unused)) JNIEnv* env, __attrib
     critical_reset_input_state();
 }
 
+// Send a screen size change (CriticalNative variant)
+// 发送屏幕尺寸变化（CriticalNative 变体）
 void critical_send_screen_size(jint width, jint height) {
     pojav_environ->savedWidth = width;
     pojav_environ->savedHeight = height;
@@ -693,6 +803,8 @@ void noncritical_send_screen_size(__attribute__((unused)) JNIEnv* env, __attribu
     critical_send_screen_size(width, height);
 }
 
+// Send a scroll input event (CriticalNative variant)
+// 发送滚轮输入事件（CriticalNative 变体）
 void critical_send_scroll(jdouble xoffset, jdouble yoffset) {
     if (pojav_environ->GLFW_invoke_Scroll && pojav_environ->isInputReady) {
         if (pojav_environ->isUseStackQueueCall) {
@@ -708,10 +820,14 @@ void noncritical_send_scroll(__attribute__((unused)) JNIEnv* env, __attribute__(
 }
 
 
+// Set the currently showing window
+// 设置当前显示的窗口
 JNIEXPORT void JNICALL Java_org_lwjgl_glfw_GLFW_nglfwSetShowingWindow(__attribute__((unused)) JNIEnv* env, __attribute__((unused)) jclass clazz, jlong window) {
     pojav_environ->showingWindow = (long) window;
 }
 
+// Set a window attribute on the game JVM's GLFW
+// 在游戏 JVM 的 GLFW 上设置窗口属性
 JNIEXPORT void JNICALL Java_org_lwjgl_glfw_CallbackBridge_nativeSetWindowAttrib(__attribute__((unused)) JNIEnv* env, __attribute__((unused)) jclass clazz, jint attrib, jint value) {
     // Check for stack queue no longer necessary here as the JVM crash's origin is resolved
     if (!pojav_environ->showingWindow) {
@@ -784,6 +900,8 @@ void dvm_testCriticalNative(void* arg0, void* arg1, void* arg2, void* arg3) {
     }
 }
 
+// Test whether CriticalNative is available on this ART runtime
+// 测试当前 ART 运行时是否支持 CriticalNative
 static bool tryCriticalNative(JNIEnv *env) {
     static const JNINativeMethod testJNIMethod[] = {
             { "testCriticalNative", "(II)V", dvm_testCriticalNative}
@@ -801,6 +919,8 @@ static bool tryCriticalNative(JNIEnv *env) {
     return criticalNativeAvailable;
 }
 
+// Register the input bridge native functions (critical or non-critical variant)
+// 注册输入桥原生函数（critical 或非 critical 变体）
 static void registerFunctions(JNIEnv *env) {
     bool use_critical_cc = tryCriticalNative(env);
     jclass bridge_class = (*env)->FindClass(env, "org/lwjgl/glfw/CallbackBridge");
