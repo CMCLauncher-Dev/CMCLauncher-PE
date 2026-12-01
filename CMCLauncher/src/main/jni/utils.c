@@ -1,3 +1,21 @@
+/**
+ * @file utils.c
+ * @brief General utility function implementations
+ *        通用工具函数实现
+ *
+ * Implements the utility functions declared in utils.h, including:
+ * - Mutual conversion between Java string arrays and C string arrays
+ * - Object conversion across JVM environments (Dalvik/ART and OpenJDK)
+ * - LD_LIBRARY_PATH setting
+ * - dlopen wrapper
+ * - Launcher notification
+ * 实现 utils.h 中声明的工具函数，包括：
+ * - Java 字符串数组与 C 字符串数组的相互转换
+ * - 跨 JVM 环境（Dalvik/ART 与 OpenJDK）的对象转换
+ * - LD_LIBRARY_PATH 设置
+ * - dlopen 封装
+ * - Launcher 通知
+ */
 #include <jni.h>
 #include <dlfcn.h>
 #include <stdio.h>
@@ -8,11 +26,19 @@
 
 #include "utils.h"
 
+// Main function pointer type (for exec interception)
+// 主函数指针类型（用于 exec 拦截）
 typedef int (*Main_Function_t)(int, char**);
+// android_update_LD_LIBRARY_PATH function pointer type
+// android_update_LD_LIBRARY_PATH 函数指针类型
 typedef void (*android_update_LD_LIBRARY_PATH_t)(char*);
 
+// Shared AWT surface pointer (used by the AWT bridge)
+// 共享 AWT surface 指针（供 AWT 桥使用）
 long shared_awt_surface;
 
+// Convert a Java String array to a C string array (the caller is responsible for freeing it)
+// 将 Java String 数组转换为 C 字符串数组（调用方负责释放）
 char** convert_to_char_array(JNIEnv *env, jobjectArray jstringArray) {
 	int num_rows = (*env)->GetArrayLength(env, jstringArray);
 	char **cArray = (char **) malloc(num_rows * sizeof(char*));
@@ -26,6 +52,8 @@ char** convert_to_char_array(JNIEnv *env, jobjectArray jstringArray) {
     return cArray;
 }
 
+// Convert a C string array to a Java String array
+// 将 C 字符串数组转换为 Java String 数组
 jobjectArray convert_from_char_array(JNIEnv *env, char **charArray, int num_rows) {
 	jobjectArray resultArr = (*env)->NewObjectArray(env, num_rows, (*env)->FindClass(env, "java/lang/String"), NULL);
 	jstring row;
@@ -38,6 +66,8 @@ jobjectArray convert_from_char_array(JNIEnv *env, char **charArray, int num_rows
 	return resultArr;
 }
 
+// Free the C string array created by convert_to_char_array
+// 释放由 convert_to_char_array 创建的 C 字符串数组
 void free_char_array(JNIEnv *env, jobjectArray jstringArray, const char **charArray) {
 	int num_rows = (*env)->GetArrayLength(env, jstringArray);
 	jstring row;
@@ -48,6 +78,8 @@ void free_char_array(JNIEnv *env, jobjectArray jstringArray, const char **charAr
 	}
 }
 
+// Convert a jstring across JVM environments (Dalvik/ART <-> OpenJDK)
+// 跨 JVM 环境转换 jstring（Dalvik/ART <-> OpenJDK）
 jstring convertStringJVM(JNIEnv* srcEnv, JNIEnv* dstEnv, jstring srcStr) {
     if (srcStr == NULL) {
         return NULL;
@@ -59,10 +91,14 @@ jstring convertStringJVM(JNIEnv* srcEnv, JNIEnv* dstEnv, jstring srcStr) {
     return dstStr;
 }
 
+// JNI entry point: return the shared AWT surface pointer
+// JNI 入口：返回共享 AWT surface 指针
 JNIEXPORT jlong JNICALL Java_android_view_Surface_nativeGetBridgeSurfaceAWT(JNIEnv *env, jclass clazz) {
 	return (jlong) shared_awt_surface;
 }
 
+// JNI entry point: look up a native registration function by symbol name and invoke it
+// JNI 入口：按符号名查找 native 注册函数并调用
 JNIEXPORT jint JNICALL Java_android_os_OpenJDKNativeRegister_nativeRegisterNatives(JNIEnv *env, jclass clazz, jstring registerSymbol) {
 	const char *register_symbol_c = (*env)->GetStringUTFChars(env, registerSymbol, 0);
 	void *symbol = dlsym(RTLD_DEFAULT, register_symbol_c);
@@ -78,6 +114,8 @@ JNIEXPORT jint JNICALL Java_android_os_OpenJDKNativeRegister_nativeRegisterNativ
 	return (jint) result;
 }
 
+// JNI entry point: set the LD_LIBRARY_PATH via the Android linker's internal function
+// JNI 入口：通过 Android linker 的内部函数设置 LD_LIBRARY_PATH
 JNIEXPORT void JNICALL Java_com_cmc_launcher_bridge_ZLBridge_setLdLibraryPath(JNIEnv *env, jclass clazz, jstring ldLibraryPath) {
 	// jclass exception_cls = (*env)->FindClass(env, "java/lang/UnsatisfiedLinkError");
 	
@@ -100,6 +138,8 @@ JNIEXPORT void JNICALL Java_com_cmc_launcher_bridge_ZLBridge_setLdLibraryPath(JN
 	(*env)->ReleaseStringUTFChars(env, ldLibraryPath, ldLibPathUtf);
 }
 
+// JNI entry point: dlopen a shared library with RTLD_GLOBAL | RTLD_LAZY
+// JNI 入口：以 RTLD_GLOBAL | RTLD_LAZY 方式 dlopen 一个共享库
 JNIEXPORT jboolean JNICALL Java_com_cmc_launcher_bridge_ZLBridge_dlopen(JNIEnv *env, jclass clazz, jstring name) {
 	const char *nameUtf = (*env)->GetStringUTFChars(env, name, 0);
 	void* handle = dlopen(nameUtf, RTLD_GLOBAL | RTLD_LAZY);
@@ -112,11 +152,15 @@ JNIEXPORT jboolean JNICALL Java_com_cmc_launcher_bridge_ZLBridge_dlopen(JNIEnv *
 	return handle != NULL;
 }
 
+// JNI entry point: return the Dalvik/ART JavaVM pointer (0 if not available)
+// JNI 入口：返回 Dalvik/ART 的 JavaVM 指针（不可用时返回 0）
 JNIEXPORT jlong JNICALL Java_com_cmc_launcher_bridge_ZLBridge_getJavaVMPointer(JNIEnv *env, jclass clazz) {
 	if (pojav_environ->dalvikJavaVMPtr == NULL) return 0;
 	return (jlong) (intptr_t) pojav_environ->dalvikJavaVMPtr;
 }
 
+// JNI entry point: convert a jobject to its global-ref address as a hex string
+// JNI 入口：将 jobject 转换为其全局引用地址的十六进制字符串
 JNIEXPORT jstring JNICALL Java_com_cmc_launcher_bridge_ZLBridge_jObjectToString(JNIEnv *env, jclass clazz, jobject object) {
 	if (object == NULL) return NULL;
 	jobject global_ref = (*env)->NewGlobalRef(env, object);
@@ -127,6 +171,8 @@ JNIEXPORT jstring JNICALL Java_com_cmc_launcher_bridge_ZLBridge_jObjectToString(
 	return (*env)->NewStringUTF(env, buf);
 }
 
+// JNI entry point: change the current working directory
+// JNI 入口：切换当前工作目录
 JNIEXPORT jint JNICALL Java_com_cmc_launcher_bridge_ZLBridge_chdir(JNIEnv *env, jclass clazz, jstring nameStr) {
 	const char *name = (*env)->GetStringUTFChars(env, nameStr, NULL);
 	int retval = chdir(name);
@@ -135,6 +181,8 @@ JNIEXPORT jint JNICALL Java_com_cmc_launcher_bridge_ZLBridge_chdir(JNIEnv *env, 
 }
 
 
+// Get the JNIEnv of the current thread; if the thread is not attached, attach it first
+// 获取当前线程的 JNIEnv；若线程未附加则先附加
 JNIEnv* get_attached_env(JavaVM* jvm) {
     if (jvm == NULL) return NULL;
     JNIEnv *env = NULL;
@@ -148,6 +196,8 @@ JNIEnv* get_attached_env(JavaVM* jvm) {
     return NULL;
 }
 
+// Notify the launcher (Dalvik side) of a game event with the given type and action codes
+// 向 launcher（Dalvik 侧）通知游戏事件，附带事件类型与动作码
 bool notifyLauncher(JNIEnv *dvm_env, int type, int actions[], int len) {
     jintArray actionArray = (*dvm_env)->NewIntArray(dvm_env, len);
     (*dvm_env)->SetIntArrayRegion(dvm_env, actionArray, 0, len, actions);
@@ -155,6 +205,8 @@ bool notifyLauncher(JNIEnv *dvm_env, int type, int actions[], int len) {
             pojav_environ->method_notifyLauncher, type, actionArray);
 }
 
+// Convert a jint array across JVM environments (Dalvik/ART <-> OpenJDK)
+// 跨 JVM 环境转换 jint 数组（Dalvik/ART <-> OpenJDK）
 jintArray convertIntArrayJVM(JNIEnv* srcEnv, JNIEnv* dstEnv, jintArray srcIntArray) {
 	if (srcIntArray == NULL) {
 		return NULL;
@@ -170,4 +222,3 @@ jintArray convertIntArrayJVM(JNIEnv* srcEnv, JNIEnv* dstEnv, jintArray srcIntArr
 
 	return dstIntArray;
 }
-

@@ -1,7 +1,19 @@
-//
-// Created by maks on 05.01.2025.
-//
-
+/**
+ * @file java_exec_hooks.c
+ * @brief Hook java.lang.UNIXProcess.forkAndExec() to intercept process launches
+ *        钩子 java.lang.UNIXProcess.forkAndExec() 以拦截进程启动
+ *
+ * The game JVM may launch external processes (e.g. "xdg-open" to open a URL,
+ * or "ffmpeg" for audio). This file hooks forkAndExec to:
+ * - xdg-open: forward the URL to Android (via the clipboard bridge)
+ * - ffmpeg: replace the program path with the bundled ffmpeg and set
+ *   LD_LIBRARY_PATH/PATH so its dependencies resolve correctly
+ * 游戏 JVM 可能启动外部进程（例如用 "xdg-open" 打开 URL，或用 "ffmpeg" 处理音频）。
+ * 本文件钩子 forkAndExec 以：
+ * - xdg-open：将 URL 转发到 Android（通过剪贴板桥）
+ * - ffmpeg：将程序路径替换为内置的 ffmpeg，并设置 LD_LIBRARY_PATH/PATH
+ *   使其依赖能正确解析
+ */
 #include <jni.h>
 #include <libgen.h>
 #include <string.h>
@@ -12,9 +24,12 @@
 #include <android/log.h>
 #include <utils.h>
 
+// Pointer to the original forkAndExec implementation
+// 原始 forkAndExec 实现的指针
 static jint (*orig_ProcessImpl_forkAndExec)(JNIEnv *env, jobject process, jint mode, jbyteArray helperpath, jbyteArray prog, jbyteArray argBlock, jint argc, jbyteArray envBlock, jint envc, jbyteArray dir, jintArray std_fds, jboolean redirectErrorStream);
 
 // Turn a C-style string into a Java byte array
+// 将 C 风格字符串转换为 Java 字节数组
 static jbyteArray stringToBytes(JNIEnv *env, const char* string) {
     const jsize string_data_len = (jsize)(strlen(string) + 1);
     jbyteArray result = (*env)->NewByteArray(env, (jsize)string_data_len);
@@ -24,6 +39,8 @@ static jbyteArray stringToBytes(JNIEnv *env, const char* string) {
 
 // Replace the env block with the one that has the desired LD_LIBRARY_PATH/PATH.
 // (Due to my laziness this ignores the current contents of the block)
+// 用带有期望的 LD_LIBRARY_PATH/PATH 的环境块替换原环境块。
+// （由于作者偷懒，这里忽略了块中的当前内容）
 static void replaceLibPathInEnvBlock(JNIEnv *env, jbyteArray* envBlock, jint* envc, const char* directory) {
     static bool env_block_replacement_warning = false;
     if(*envBlock != NULL && !env_block_replacement_warning) {
@@ -41,6 +58,9 @@ static void replaceLibPathInEnvBlock(JNIEnv *env, jbyteArray* envBlock, jint* en
 /**
  * Hooked version of java.lang.UNIXProcess.forkAndExec()
  * which is used to handle the "open" command and "ffmpeg" invocations
+ *
+ * java.lang.UNIXProcess.forkAndExec() 的钩子版本，
+ * 用于处理 "open" 命令和 "ffmpeg" 调用
  */
 static jint hooked_ProcessImpl_forkAndExec(JNIEnv *env, jobject process, jint mode, jbyteArray helperpath, jbyteArray prog, jbyteArray argBlock, jint argc, jbyteArray envBlock, jint envc, jbyteArray dir, jintArray std_fds, jboolean redirectErrorStream) {
     const char *pProg = (char *)((*env)->GetByteArrayElements(env, prog, NULL));
@@ -52,6 +72,7 @@ static jint hooked_ProcessImpl_forkAndExec(JNIEnv *env, jobject process, jint mo
 
     if(strcmp(prog_basename, "xdg-open") == 0) {
         // When invoking xdg-open, send the open URL into Android
+        // 调用 xdg-open 时，将待打开的 URL 发送到 Android
         Java_org_lwjgl_glfw_CallbackBridge_nativeClipboard(env, NULL, CLIPBOARD_OPEN, argBlock);
         return 0;
     }else if(strcmp(prog_basename, "ffmpeg") == 0) {
@@ -72,6 +93,7 @@ static jint hooked_ProcessImpl_forkAndExec(JNIEnv *env, jobject process, jint mo
 }
 
 // Hook the forkAndExec method in the Java runtime for custom executable overriding.
+// 钩子 Java 运行时中的 forkAndExec 方法，以实现自定义可执行文件替换。
 void hookExec() {
     jclass cls;
     orig_ProcessImpl_forkAndExec = dlsym(RTLD_DEFAULT, "Java_java_lang_UNIXProcess_forkAndExec");

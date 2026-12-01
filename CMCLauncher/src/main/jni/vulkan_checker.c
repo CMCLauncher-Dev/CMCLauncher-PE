@@ -1,7 +1,15 @@
-//
-// Created by movte on 2026/5/13.
-//
-
+/**
+ * @file vulkan_checker.c
+ * @brief Probe the device's Vulkan capabilities (version, extensions, features)
+ *        探测设备的 Vulkan 能力（版本、扩展、特性）
+ *
+ * Loads the Vulkan loader (or a custom Turnip driver), creates a VkInstance,
+ * enumerates physical devices and picks the one with the highest API version,
+ * then queries its extensions and features and returns them to Java as a
+ * VulkanCapabilities object.
+ * 加载 Vulkan 加载器（或自定义 Turnip 驱动），创建 VkInstance，枚举物理设备并
+ * 选取 API 版本最高者，然后查询其扩展与特性，以 VulkanCapabilities 对象返回给 Java。
+ */
 #include <jni.h>
 #include <dlfcn.h>
 #include <string.h>
@@ -10,9 +18,13 @@
 #include <vulkan/vulkan.h>
 
 
+// Java-side log callback (level, message)
+// Java 侧日志回调（级别、消息）
 static jobject g_logCallback = NULL;
 static jmethodID g_logMethod = NULL;
 
+// Forward a formatted log line to the Java callback
+// 将格式化日志行转发给 Java 回调
 static void vulkan_log(JNIEnv *env, const char *level, const char *fmt, ...) {
     if (!g_logCallback || !g_logMethod || !env) return;
 
@@ -39,9 +51,13 @@ static void vulkan_log(JNIEnv *env, const char *level, const char *fmt, ...) {
 #define LOG_W(...) vulkan_log(env, "WARN", __VA_ARGS__)
 #define LOG_E(...) vulkan_log(env, "ERROR", __VA_ARGS__)
 
+/* The patch field of apiVersion is 12 bits wide; in newer Vulkan headers it is
+ * named VK_MAX_PATCH_VERSION */
 /* apiVersion 的 patch 字段宽 12 位；较新 Vulkan 头文件中名为 VK_MAX_PATCH_VERSION */
 #define ZL_MAX_PATCH_VERSION 4095
 
+// Set (or clear) the Java log callback
+// 设置（或清除）Java 日志回调
 JNIEXPORT void JNICALL
 Java_com_cmc_launcher_utils_device_VulkanChecker_nativeSetLogCallback(
         JNIEnv *env,
@@ -64,10 +80,16 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeSetLogCallback(
     }
 }
 
+// Resolve a Vulkan entry point from the loaded library handle
+// 从已加载的库句柄解析 Vulkan 入口点
 #define LOAD_VK_FUNC(name) PFN_##name p##name = (PFN_##name)dlsym(vulkan_handle, #name)
 
+// Load the custom Turnip Vulkan driver (declared in driver_helper)
+// 加载自定义 Turnip Vulkan 驱动（声明于 driver_helper）
 void *loadTurnipVulkan(const char *driver_path, const char *native_dir, const char *cache_dir);
 
+// Main entry: check Vulkan capabilities and return a VulkanCapabilities object
+// 主入口：检查 Vulkan 能力并返回 VulkanCapabilities 对象
 JNIEXPORT jobject JNICALL
 Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
         JNIEnv *env,
@@ -82,6 +104,10 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
     const char *nativeDir  = jNativeDir  ? (*env)->GetStringUTFChars(env, jNativeDir, NULL) : NULL;
     const char *cacheDir   = jCacheDir   ? (*env)->GetStringUTFChars(env, jCacheDir, NULL) : NULL;
 
+    // Prefer the custom Turnip driver when a native dir and cache dir are given;
+    // otherwise fall back to the system Vulkan loader
+    // 当提供了 native 目录与缓存目录时优先使用自定义 Turnip 驱动，
+    // 否则回退到系统 Vulkan 加载器
     void *vulkan_handle = NULL;
     int customDriver = 0;
     if (nativeDir && cacheDir) {
@@ -119,6 +145,7 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
     LOAD_VK_FUNC(vkGetPhysicalDeviceProperties);
     LOAD_VK_FUNC(vkGetPhysicalDeviceProperties2);
 
+    // If the driver only exposes the KHR aliases, try a second load
     // 若驱动仅暴露 KHR 别名，尝试二次加载
     if (!pvkGetPhysicalDeviceFeatures2) {
         pvkGetPhysicalDeviceFeatures2 = (PFN_vkGetPhysicalDeviceFeatures2)
@@ -136,9 +163,12 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
         return NULL;
     }
 
+    // Query the instance version
     // 查询实例版本
     uint32_t instanceApiVersion = VK_API_VERSION_1_0;
     if (!pvkEnumerateInstanceVersion && pvkGetInstanceProcAddr) {
+        // Some loaders do not export this symbol; the spec requires resolving the
+        // instance-level entry via vkGetInstanceProcAddr (instance is NULL)
         // 部分加载器不导出该符号，规范要求经 vkGetInstanceProcAddr 解析实例级入口（实例为 NULL）
         pvkEnumerateInstanceVersion = (PFN_vkEnumerateInstanceVersion)
                 pvkGetInstanceProcAddr(NULL, "vkEnumerateInstanceVersion");
@@ -156,6 +186,7 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
         LOG_I("vkEnumerateInstanceVersion unavailable, assume Vulkan 1.0");
     }
 
+    // Create the VkInstance
     // 创建 VkInstance
     VkApplicationInfo appInfo = {
             .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
@@ -184,6 +215,8 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
         }
     }
 
+    // After the instance is created, re-resolve the 1.1+ entry points via
+    // vkGetInstanceProcAddr (some loaders do not export them via dlsym)
     // 实例创建后经 vkGetInstanceProcAddr 重新解析 1.1+ 入口（部分加载器不经 dlsym 导出）
     if (pvkGetInstanceProcAddr) {
         if (!pvkGetPhysicalDeviceFeatures2) {
@@ -204,6 +237,7 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
         }
     }
 
+    // Enumerate physical devices
     // 枚举物理设备
     uint32_t deviceCount = 0;
     vkRes = pvkEnumeratePhysicalDevices(instance, &deviceCount, NULL);
@@ -231,6 +265,9 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
         return NULL;
     }
 
+    /* There may be multiple devices (software implementations, different backends,
+     * etc.); query each one's apiVersion and take the highest, to avoid blindly
+     * reading a low-version implementation from the first device */
     /* 设备可能有多个（软件实现、不同后端等），逐个查询 apiVersion 并取最高者，
      * 避免盲取第一个设备读到低版本实现 */
     VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
@@ -270,6 +307,8 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
     LOG_I("Found %u physical device(s), inspecting the one with the highest api version (via %s).",
           (unsigned int) deviceCount, versionVia);
 
+    // Some drivers carry the real patch number only in the instance version,
+    // while the device apiVersion patch is always 0
     // 部分驱动仅在实例版本中携带真实补丁号，设备 apiVersion 的 patch 恒为 0
     if (VK_API_VERSION_MAJOR(deviceApiVersion) == VK_API_VERSION_MAJOR(instanceApiVersion) &&
         VK_API_VERSION_MINOR(deviceApiVersion) == VK_API_VERSION_MINOR(instanceApiVersion) &&
@@ -280,6 +319,7 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
         deviceApiVersion = instanceApiVersion;
     }
 
+    // Enumerate device extensions
     // 枚举设备扩展
     uint32_t extCount = 0;
     vkRes = pvkEnumerateDeviceExtensionProperties(physicalDevice, NULL, &extCount, NULL);
@@ -320,6 +360,7 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
     free(exts);
     LOG_I("Enumerated %u device extensions.", extCount);
 
+    // Query device features
     // 查询设备特性
     jclass mapClass     = (*env)->FindClass(env, "java/util/HashMap");
     jmethodID mapInit   = (*env)->GetMethodID(env, mapClass, "<init>", "()V");
@@ -384,6 +425,7 @@ Java_com_cmc_launcher_utils_device_VulkanChecker_nativeCheckVulkan(
 
         LOG_I("Queried features via vkGetPhysicalDeviceFeatures2");
     } else if (pvkGetPhysicalDeviceFeatures) {
+        // Vulkan 1.0 fallback path: only basic features
         // Vulkan 1.0 降级路径：仅基础特性
         VkPhysicalDeviceFeatures feat;
         pvkGetPhysicalDeviceFeatures(physicalDevice, &feat);
