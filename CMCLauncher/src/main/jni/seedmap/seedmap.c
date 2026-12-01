@@ -1,15 +1,30 @@
+/**
+ * @file seedmap.c
+ * @brief Native implementation of the Minecraft seed map renderer
+ *        Minecraft 种子地图渲染器的原生实现
+ *
+ * This JNI module renders a biome map for a given world seed and also locates
+ * world structures (villages, strongholds, etc.) within the requested region.
+ * It is used by the seed map feature of the launcher.
+ * 本 JNI 模块为给定的世界种子渲染生物群系地图，并定位请求区域内的
+ * 世界结构（村庄、要塞等）。它被启动器的种子地图功能使用。
+ */
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
 #include "cubiomes/finders.h"
 #include "cubiomes/util.h"
 
+// Supported Minecraft versions (indices used by the Java side)
+// 支持的 Minecraft 版本（索引由 Java 端使用）
 static const int versions[] = {
     MC_1_13_2, MC_1_14_4, MC_1_15_2, MC_1_16_1, MC_1_16_5, MC_1_17_1,
     MC_1_18_2, MC_1_19_2, MC_1_19_4, MC_1_20_6, MC_1_21_1, MC_1_21_3,
     MC_1_21_WD, MC_26_1, MC_26_2
 };
 
+// Supported structure types (indices used by the Java side)
+// 支持的结构类型（索引由 Java 端使用）
 static const int structures[] = {
     Village, Outpost, Desert_Pyramid, Jungle_Temple, Swamp_Hut, Igloo,
     Monument, Mansion, Ancient_City, Shipwreck, Ocean_Ruin, Ruined_Portal,
@@ -17,23 +32,35 @@ static const int structures[] = {
     End_City, End_Gateway
 };
 
+// A located structure: its x/z position and its type index
+// 已定位的结构：其 x/z 坐标及其类型索引
 typedef struct { jint x, z, type; } MapStructure;
 
+// Number of supported versions
+// 支持的版本数量
 static int version_count(void)
 {
     return (int)(sizeof(versions) / sizeof(versions[0]));
 }
 
+// Integer division that rounds toward negative infinity
+// 向负无穷方向取整的整数除法
 static int floor_div(int value, int divisor)
 {
     return value / divisor - (value % divisor < 0);
 }
 
+// Whether a position lies inside the given rectangular region
+// 判断一个位置是否位于给定的矩形区域内
 static int inside(Pos p, int x, int z, int span_x, int span_z)
 {
     return p.x >= x && p.z >= z && p.x < x + span_x && p.z < z + span_z;
 }
 
+// Find structures of the given type within the region, up to capacity.
+// type == -2 means "strongholds only"; other values index into structures[].
+// 在区域内查找给定类型的结构，最多 capacity 个。
+// type == -2 表示"仅要塞"；其他值索引 structures[]。
 static int find_structures(Generator *generator, int mc, uint64_t seed, int x, int z,
     int span_x, int span_z, int type, MapStructure *positions, int capacity)
 {
@@ -93,6 +120,13 @@ static int find_structures(Generator *generator, int mc, uint64_t seed, int x, i
     return count;
 }
 
+// Render a biome map and locate structures for the given seed/region.
+// Fills the pixels (RGBA) and biomes (id) arrays, and optionally the
+// positions array with located structures. Returns the number of structures
+// found, or a negative value on error.
+// 为给定的种子/区域渲染生物群系地图并定位结构。
+// 填充 pixels（RGBA）和 biomes（id）数组，并可选地填充 positions 数组
+// 以包含已定位的结构。返回找到的结构数量，出错时返回负值。
 JNIEXPORT jint JNICALL
 Java_com_cmc_launcher_game_seedmap_SeedMapNative_render(
     JNIEnv *env, jclass clazz,
@@ -204,6 +238,8 @@ Java_com_cmc_launcher_game_seedmap_SeedMapNative_render(
     return count;
 }
 
+// Return the display name of a biome for the given version
+// 返回给定版本下某个生物群系的显示名称
 JNIEXPORT jstring JNICALL
 Java_com_cmc_launcher_game_seedmap_SeedMapNative_biomeName(
     JNIEnv *env, jclass clazz, jint version, jint id)

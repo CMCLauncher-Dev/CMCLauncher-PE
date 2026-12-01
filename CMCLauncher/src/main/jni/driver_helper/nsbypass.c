@@ -1,7 +1,17 @@
-//
-// Created by maks on 05.06.2023.
-// Modifiled by Vera-Firefly on 17.01.2025.
-//
+/**
+ * @file nsbypass.c
+ * @brief Bypass Android's linker namespaces to load libraries from custom paths
+ *        绕过 Android 链接器命名空间，从自定义路径加载库
+ *
+ * This creates a private linker namespace that can see both the system
+ * libraries and a custom search path, allowing drivers (e.g. Turnip Vulkan)
+ * to be loaded even though they are not in the default namespace. It also
+ * supports loading a copy of a library with a patched SONAME so that the
+ * dynamic linker treats it as a distinct library.
+ * 本文件创建一个私有链接器命名空间，使其既能看到系统库，又能看到自定义搜索路径，
+ * 从而允许加载默认命名空间中不存在的驱动（如 Turnip Vulkan）。
+ * 它还支持加载一个 SONAME 被修补过的库副本，使动态链接器将其视为不同的库。
+ */
 #include "nsbypass.h"
 #include <dlfcn.h>
 #include <android/dlext.h>
@@ -25,6 +35,8 @@
 #define ELF_XWORD Elf64_Xword
 #define ELF_DYN Elf64_Dyn
 
+// Function-pointer types for the internal ld-android loader functions
+// ld-android 加载器内部函数的函数指针类型
 typedef void* (*loader_dlopen_t)(const char* filename, int flags, const void* caller_addr);
 typedef struct android_namespace_t* (*ld_android_create_namespace_t)(
     const char* name, const char* ld_library_path, const char* default_library_path, uint64_t type,
@@ -33,11 +45,15 @@ typedef void* (*ld_android_link_namespaces_t)(struct android_namespace_t* namesp
                                               struct android_namespace_t* namespace_to,
                                               const char* shared_libs_sonames);
 
+// The resolved android_create_namespace function and the created driver namespace
+// 已解析的 android_create_namespace 函数以及创建的驱动命名空间
 static ld_android_create_namespace_t android_create_namespace = NULL;
 static struct android_namespace_t* driver_namespace = NULL;
 
 bool patch_elf_soname(int patchfd, int realfd, uint16_t patchid);
 
+// Wrapper around android_create_namespace that supplies the caller address
+// android_create_namespace 的包装器，提供调用者地址
 static struct android_namespace_t* create_namespace_local(
     const char* name, const char* ld_library_path, const char* default_library_path, uint64_t type,
     const char* permitted_when_isolated_path, struct android_namespace_t* parent) {
@@ -46,6 +62,11 @@ static struct android_namespace_t* create_namespace_local(
                                      permitted_when_isolated_path, parent, caller);
 }
 
+// Scan the machine code of a function to find the first BL (branch-with-link)
+// instruction and return the address it branches to. Used to locate the real
+// dlopen implementation inside the PLT stub.
+// 扫描函数的机器码以找到第一条 BL（带链接的分支）指令，并返回其分支目标地址。
+// 用于在 PLT 存根中定位真正的 dlopen 实现。
 static void* find_branch_label(void* func_start) {
     void* func_page_start = (void*)(((uintptr_t)func_start) & ~(PAGE_SIZE - 1));
     mprotect(func_page_start, PAGE_SIZE, PROT_READ | PROT_EXEC);
@@ -58,6 +79,9 @@ static void* find_branch_label(void* func_start) {
     return ((char*)bl_addr) + (*bl_addr & BL_IM) * 4;
 }
 
+// Set up the private driver namespace so that libraries can be loaded from
+// the given search path in addition to the system libraries
+// 设置私有的驱动命名空间，使得除了系统库之外，还可以从给定搜索路径加载库
 bool linker_ns_load(const char* lib_search_path) {
 #ifdef ADRENO_POSSIBLE
     loader_dlopen_t loader_dlopen = find_branch_label(&dlopen);
@@ -92,6 +116,8 @@ bool linker_ns_load(const char* lib_search_path) {
 #endif
 }
 
+// dlopen a library within the private driver namespace
+// 在私有驱动命名空间内 dlopen 一个库
 void* linker_ns_dlopen(const char* name, int flag) {
 #ifdef ADRENO_POSSIBLE
     android_dlextinfo dlextinfo = {
@@ -104,6 +130,9 @@ void* linker_ns_dlopen(const char* name, int flag) {
 #endif
 }
 
+// Load a copy of a system library with a patched (unique) SONAME so the
+// dynamic linker treats it as a separate library instance
+// 加载一个系统库的副本，其 SONAME 被修补为唯一值，使动态链接器将其视为独立的库实例
 void* linker_ns_dlopen_unique(const char* tmpdir, const char* name, int flags) {
 #ifdef ADRENO_POSSIBLE
     char pathbuf[PATH_MAX];
@@ -138,6 +167,10 @@ void* linker_ns_dlopen_unique(const char* tmpdir, const char* name, int flags) {
 #endif
 }
 
+// Copy a library to a new file and patch its DT_SONAME entry so it has a
+// unique name, allowing it to be loaded alongside the original
+// 将库复制到新文件并修补其 DT_SONAME 条目，使其具有唯一名称，
+// 从而允许它与原始库一起加载
 bool patch_elf_soname(int patchfd, int realfd, uint16_t patchid) {
     struct stat realstat;
     if (fstat(realfd, &realstat))
