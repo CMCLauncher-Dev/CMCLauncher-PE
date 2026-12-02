@@ -65,6 +65,9 @@ sealed interface NormalNavKey : TitledNavKey {
         @Serializable data object Mirror : Settings {
             @Contextual override val title: AndroidStringText = androidText(R.string.pe_settings_appearance)
         }
+        @Serializable data object GlobalVersion : Settings {
+            @Contextual override val title: AndroidStringText = androidText(R.string.pe_settings_global_version)
+        }
     }
 
     sealed interface Versions : NormalNavKey {
