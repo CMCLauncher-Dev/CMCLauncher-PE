@@ -50,6 +50,7 @@ import com.cmc.launcher.ui.screens.NestedNavKey
 import com.cmc.launcher.ui.screens.NormalNavKey
 import com.cmc.launcher.ui.screens.content.settings.JavaManageScreen
 import com.cmc.launcher.ui.screens.content.settings.GlobalVersionSettingScreen
+import com.cmc.launcher.ui.screens.content.settings.UpdateDownloadDialog
 import com.cmc.launcher.ui.screens.content.settings.MirrorSettingScreen
 import com.cmc.launcher.ui.screens.content.transfer.ReceiveInstanceDialog
 import com.cmc.launcher.ui.screens.onBack
@@ -105,8 +106,12 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
     val language = AllSettings.launcherLanguage.state
     val channel = AllSettings.updateChannel.state
     var updateRelease by remember { mutableStateOf<UpdateRelease?>(null) }
+    var updateDownload by remember { mutableStateOf<UpdateRelease?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    updateDownload?.let { release ->
+        UpdateDownloadDialog(release = release, onDismiss = { updateDownload = null })
+    }
     updateRelease?.let { release ->
         SimpleAlertDialog(
             title = release.name,
@@ -114,36 +119,15 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
                     if (release.prerelease) "\n" + stringResource(R.string.pe_update_channel_beta) else "",
             confirmText = stringResource(R.string.pe_update_open),
             onConfirm = {
-                val url = release.apkUrl
-                if (url == null) {
+                if (release.apkUrl == null) {
                     runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
                     }
                 } else {
-                    Toast.makeText(context, R.string.pe_update_downloading, Toast.LENGTH_SHORT).show()
-                    scope.launch {
-                        val file = runCatching {
-                            withContext(Dispatchers.IO) {
-                                val target = File(context.cacheDir, "update-${release.tag}.apk")
-                                DownloadEngine.download(DownloadRequest(listOf(url), target))
-                                target
-                            }
-                        }.getOrNull()
-                        if (file != null && file.length() > 0) {
-                            runCatching {
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW)
-                                        .setDataAndType(uri, "application/vnd.android.package-archive")
-                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }.onFailure {
-                                Toast.makeText(context, R.string.pe_update_failed, Toast.LENGTH_SHORT).show()
-                            }
-                        } else {
-                            Toast.makeText(context, R.string.pe_update_failed, Toast.LENGTH_SHORT).show()
-                        }
-                    }
+                    updateDownload = release
                 }
                 updateRelease = null
             },
