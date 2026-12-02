@@ -14,6 +14,7 @@ data class UpdateRelease(
     val name: String,
     val pageUrl: String,
     val apkUrl: String?,
+    val apkSize: Long,
     val prerelease: Boolean,
     val publishedAt: Long
 )
@@ -47,10 +48,12 @@ object UpdateChecker {
     private fun parse(release: JSONObject, prerelease: Boolean): UpdateRelease {
         val assets = release.optJSONArray("assets") ?: JSONArray()
         var apkUrl: String? = null
+        var apkSize = 0L
         for (index in 0 until assets.length()) {
             val asset = assets.getJSONObject(index)
             if (asset.optString("name").endsWith(".apk")) {
                 apkUrl = asset.optString("browser_download_url")
+                apkSize = asset.optLong("size", 0L)
                 break
             }
         }
@@ -59,6 +62,7 @@ object UpdateChecker {
             name = release.optString("name").ifBlank { release.optString("tag_name") },
             pageUrl = release.optString("html_url"),
             apkUrl = apkUrl,
+            apkSize = apkSize,
             prerelease = prerelease,
             publishedAt = runCatching {
                 Instant.parse(release.optString("published_at")).toEpochMilli()

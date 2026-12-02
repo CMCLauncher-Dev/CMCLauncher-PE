@@ -310,4 +310,15 @@
     <string name="pe_global_version_renderer">渲染器兼容</string>
     <string name="pe_global_version_renderer_caption">SFPEW 兼容层的默认行为</string>
     <string name="pe_global_version_hint">「跟随全局」的版本使用这里的值；单个版本可以在它自己的版本配置里单独修改。</string>
+    <string name="pe_update_dialog_title">正在下载更新 %1$s</string>
+    <string name="pe_update_progress">%1$s / %2$s</string>
+    <string name="pe_update_progress_unknown">已下载 %1$s</string>
+    <string name="pe_update_done_title">更新已下载</string>
+    <string name="pe_update_done_detail">文件大小 %1$s，接下来会打开安装器。</string>
+    <string name="pe_update_save_to_download">另存到下载目录</string>
+    <string name="pe_update_install">安装</string>
+    <string name="pe_update_failed_title">下载失败</string>
+    <string name="pe_update_no_apk">这个版本没有提供 APK 文件。</string>
+    <string name="pe_update_file_empty">下载到的文件是空的。</string>
+    <string name="pe_update_save_failed">无法保存到下载目录</string>
 </resources>
