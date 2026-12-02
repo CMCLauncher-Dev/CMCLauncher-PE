@@ -135,7 +135,7 @@ object LaunchPrecheck {
         )
     }
 
-    private fun checkMods(version: Version, items: MutableList<PrecheckItem>) {
+    private suspend fun checkMods(version: Version, items: MutableList<PrecheckItem>) {
         val modsDir = VersionFolders.MOD.getDir(version.getGameDir())
         if (!modsDir.isDirectory) return
         val mods: List<LocalMod> = runCatching {

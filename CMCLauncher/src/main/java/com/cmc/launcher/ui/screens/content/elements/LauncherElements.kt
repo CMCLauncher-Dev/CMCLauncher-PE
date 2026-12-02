@@ -151,6 +151,13 @@ sealed interface LaunchGameOperation {
         val quickPlay: QuickPlay?
     ) : LaunchGameOperation
 
+    data class Precheck(
+        val version: Version,
+        val quickPlay: QuickPlay?,
+        val skipAccountRefresh: Boolean = false,
+        val items: List<com.cmc.launcher.game.launch.PrecheckItem>
+    ) : LaunchGameOperation
+
     data class RealLaunch(
         val version: Version,
         val quickPlay: QuickPlay?,
