@@ -137,6 +137,7 @@ class MainActivity : BaseAppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = AllSettings.launcherOrientation.state.requestedOrientation
 
         val isImporting = handleImportIfNeeded(intent)
         handleShortcutLaunch(intent)
@@ -234,6 +235,8 @@ class MainActivity : BaseAppCompatActivity() {
             CMCLauncherTheme(
                 backgroundViewModel = backgroundViewModel
             ) {
+                ApplyLauncherOrientation(AllSettings.launcherOrientation.state)
+                LauncherOrientationChooser()
                 ObserveFullScreenSetting(AllSettings.launcherFullScreen.state)
                 val guides = rememberAppGuides(eventViewModel)
                 Box(Modifier.fillMaxSize()) {

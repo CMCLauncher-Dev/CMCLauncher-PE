@@ -290,4 +290,15 @@
     <string name="pe_insight_java_suggestion">在版本設定中重設 Java 執行環境和 JVM 參數。</string>
     <string name="pe_insight_permission_summary">檔案存取被拒絕</string>
     <string name="pe_insight_permission_suggestion">授予儲存權限，或將實例移動到啟動器資料目錄。</string>
+    <string name="pe_orientation_section_title">螢幕方向</string>
+    <string name="pe_orientation_section_caption">選擇啟動器的排版方向</string>
+    <string name="pe_orientation_auto">跟隨系統</string>
+    <string name="pe_orientation_auto_summary">隨裝置旋轉</string>
+    <string name="pe_orientation_portrait">直式</string>
+    <string name="pe_orientation_portrait_summary">單欄排版</string>
+    <string name="pe_orientation_landscape">橫式</string>
+    <string name="pe_orientation_landscape_summary">寬螢幕排版，含側邊面板</string>
+    <string name="pe_orientation_title">選擇螢幕方向</string>
+    <string name="pe_orientation_detail">這裡只影響啟動器本身，Minecraft 遊戲內的方向不受影響。之後可以在「設定 → 外觀與下載」裡修改。</string>
+    <string name="pe_orientation_change_hint">之後可以在「設定 → 外觀與下載」裡修改。</string>
 </resources>

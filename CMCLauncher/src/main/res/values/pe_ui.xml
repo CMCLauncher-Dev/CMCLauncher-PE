@@ -290,4 +290,15 @@
     <string name="pe_insight_java_suggestion">Reset the Java runtime and JVM arguments in version settings.</string>
     <string name="pe_insight_permission_summary">File access denied</string>
     <string name="pe_insight_permission_suggestion">Grant storage permission or move the instance into the launcher data directory.</string>
+    <string name="pe_orientation_section_title">Screen orientation</string>
+    <string name="pe_orientation_section_caption">Pick how the launcher is laid out</string>
+    <string name="pe_orientation_auto">Follow system</string>
+    <string name="pe_orientation_auto_summary">Rotate with the device</string>
+    <string name="pe_orientation_portrait">Portrait</string>
+    <string name="pe_orientation_portrait_summary">Single column layout</string>
+    <string name="pe_orientation_landscape">Landscape</string>
+    <string name="pe_orientation_landscape_summary">Wide layout with a side panel</string>
+    <string name="pe_orientation_title">Choose screen orientation</string>
+    <string name="pe_orientation_detail">This only affects the launcher itself. Minecraft always runs in its own orientation. You can change this later in Settings - Appearance.</string>
+    <string name="pe_orientation_change_hint">You can change this anytime in Settings - Appearance.</string>
 </resources>

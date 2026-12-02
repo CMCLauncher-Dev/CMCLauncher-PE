@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cmc.launcher.R
 import com.cmc.launcher.setting.AllSettings
+import com.cmc.launcher.setting.enums.LauncherOrientation
 import com.cmc.launcher.setting.enums.MirrorSourceType
 import com.cmc.launcher.ui.base.BaseScreen
 import com.cmc.launcher.ui.kit.CmcButton
@@ -87,12 +88,35 @@ fun MirrorSettingScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(Space.sm)
         ) {
+            item { OrientationSection() }
             item { MirrorSection() }
             item { DownloadSection() }
             item { PaletteSection() }
             item { BackgroundSection() }
             item { BlurSection() }
             item { FooterSection() }
+        }
+    }
+}
+
+@Composable
+private fun OrientationSection() {
+    val current = AllSettings.launcherOrientation.state
+    CmcSection(
+        title = stringResource(R.string.pe_orientation_section_title),
+        caption = stringResource(R.string.pe_orientation_section_caption)
+    )
+    CmcPanel {
+        LauncherOrientation.entries.forEachIndexed { index, option ->
+            if (index > 0) CmcDivider(modifier = Modifier.padding(horizontal = Space.xs))
+            CmcRadioRow(
+                text = stringResource(option.textRes),
+                selected = current == option,
+                onClick = {
+                    AllSettings.launcherOrientation.save(option)
+                    AllSettings.launcherOrientationChosen.save(true)
+                }
+            )
         }
     }
 }
