@@ -78,28 +78,6 @@ class AllModReader(val modsDir: File) {
         }
     }
 
-    private fun matchReaders(file: File, readers: Array<ModMetadataReader>): List<ModMetadataReader> {
-        val names = runCatching {
-            java.util.zip.ZipFile(file).use { zip ->
-                zip.entries().asSequence().map { it.name }.toHashSet()
-            }
-        }.getOrNull() ?: return readers.toList()
-        val matched = ArrayList<ModMetadataReader>(2)
-        readers.forEach { reader ->
-            val hit = when (reader) {
-                FabricModMetadataReader -> names.contains("fabric.mod.json")
-                QuiltModMetadataReader -> names.contains("quilt.mod.json")
-                ForgeNewModMetadataReader ->
-                    names.contains("META-INF/mods.toml") || names.contains("META-INF/neoforge.mods.toml")
-                ForgeOldModMetadataReader -> names.contains("mcmod.info")
-                PackMcMetadataReader -> names.contains("pack.mcmeta")
-                OptiFineModReader -> names.any { it.startsWith("optifine/") }
-                else -> true
-            }
-            if (hit) matched.add(reader)
-        }
-        return if (matched.isEmpty()) readers.toList() else matched
-    }
 
     private class ReadTask<T>(
         private val file: File,
@@ -142,4 +120,27 @@ class AllModReader(val modsDir: File) {
             }
         }
     }
+}
+
+private fun matchReaders(file: File, readers: Array<ModMetadataReader>): List<ModMetadataReader> {
+    val names = runCatching {
+        java.util.zip.ZipFile(file).use { zip ->
+            zip.entries().asSequence().map { it.name }.toHashSet()
+        }
+    }.getOrNull() ?: return readers.toList()
+    val matched = ArrayList<ModMetadataReader>(2)
+    readers.forEach { reader ->
+        val hit = when (reader) {
+            FabricModMetadataReader -> names.contains("fabric.mod.json")
+            QuiltModMetadataReader -> names.contains("quilt.mod.json")
+            ForgeNewModMetadataReader ->
+                names.contains("META-INF/mods.toml") || names.contains("META-INF/neoforge.mods.toml")
+            ForgeOldModMetadataReader -> names.contains("mcmod.info")
+            PackMcMetadataReader -> names.contains("pack.mcmeta")
+            OptiFineModReader -> names.any { it.startsWith("optifine/") }
+            else -> true
+        }
+        if (hit) matched.add(reader)
+    }
+    return if (matched.isEmpty()) readers.toList() else matched
 }
