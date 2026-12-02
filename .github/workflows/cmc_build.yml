@@ -72,6 +72,11 @@ jobs:
           sdkmanager --install "platforms;android-37.0" "platforms;android-37.2" "build-tools;36.0.0" "ndk;25.2.9519653"
           printf 'ANDROID_NDK_HOME=%s/ndk/25.2.9519653\n' "$ANDROID_HOME" >> "$GITHUB_ENV"
 
+      - name: Read launcher version
+        run: |
+          version=$(grep -m1 '^launcher_version_name=' gradle.properties | cut -d= -f2)
+          echo "LAUNCHER_VERSION=${version}" >> "$GITHUB_ENV"
+          echo "Launcher version: ${version}"
       - name: Build arm64 Debug APK
         run: |
           chmod +x gradlew
@@ -100,6 +105,14 @@ jobs:
           tag_name: latest
           fail_on_unmatched_files: true
           name: CMCLauncher latest
+          files: CMCLauncher/build/outputs/apk/*/release/*.apk
+
+      - name: Release versioned APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.LAUNCHER_VERSION }}
+          fail_on_unmatched_files: true
+          name: CMCLauncher ${{ env.LAUNCHER_VERSION }}
           files: CMCLauncher/build/outputs/apk/*/release/*.apk
 
       - name: Upload APK to RainS3
