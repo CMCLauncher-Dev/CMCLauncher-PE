@@ -49,6 +49,7 @@ import com.cmc.launcher.ui.screens.NestedNavDisplay
 import com.cmc.launcher.ui.screens.NestedNavKey
 import com.cmc.launcher.ui.screens.NormalNavKey
 import com.cmc.launcher.ui.screens.content.settings.JavaManageScreen
+import com.cmc.launcher.ui.screens.content.settings.GlobalVersionSettingScreen
 import com.cmc.launcher.ui.screens.content.settings.MirrorSettingScreen
 import com.cmc.launcher.ui.screens.content.transfer.ReceiveInstanceDialog
 import com.cmc.launcher.ui.screens.onBack
@@ -85,6 +86,9 @@ fun SettingsScreen(
                 }
                 entry<NormalNavKey.Settings.Mirror> {
                     MirrorSettingScreen(key, page, parent.currentKey)
+                }
+                entry<NormalNavKey.Settings.GlobalVersion> {
+                    GlobalVersionSettingScreen(key, page, parent.currentKey)
                 }
                 entry<NormalNavKey.Settings.JavaManager> {
                     JavaManageScreen(key, page, parent.currentKey, eventViewModel, submitError)
@@ -196,6 +200,17 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
                         iconRes = R.drawable.ic_download,
                         endIconRes = R.drawable.ic_arrow_right_rounded,
                         onClick = { showReceive = true }
+                    )
+                }
+            }
+            item {
+                CmcPanel {
+                    CmcListAction(
+                        title = stringResource(R.string.pe_settings_global_version),
+                        summary = stringResource(R.string.pe_settings_global_version_detail),
+                        iconRes = R.drawable.ic_extension_outlined,
+                        endIconRes = R.drawable.ic_arrow_right_rounded,
+                        onClick = { onOpen(NormalNavKey.Settings.GlobalVersion) }
                     )
                 }
             }

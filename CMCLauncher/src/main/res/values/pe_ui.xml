@@ -303,4 +303,11 @@
     <string name="pe_orientation_change_hint">You can change this anytime in Settings - Appearance.</string>
     <string name="pe_download_banner_running">Downloading %1$d task(s)…</string>
     <string name="pe_download_banner_done">Download finished</string>
+    <string name="pe_settings_global_version">Global version settings</string>
+    <string name="pe_settings_global_version_detail">Defaults used by versions set to follow global</string>
+    <string name="pe_global_version_section">Version behaviour</string>
+    <string name="pe_global_version_caption">Applied to every version set to follow global</string>
+    <string name="pe_global_version_renderer">Renderer compatibility</string>
+    <string name="pe_global_version_renderer_caption">Defaults for the SFPEW compatibility layer</string>
+    <string name="pe_global_version_hint">Versions set to follow global use these values. Change a single version in its own version settings.</string>
 </resources>

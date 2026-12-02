@@ -303,4 +303,11 @@
     <string name="pe_orientation_change_hint">之后可以在「设置 → 外观与下载」里修改。</string>
     <string name="pe_download_banner_running">正在下载 %1$d 个任务…</string>
     <string name="pe_download_banner_done">下载已完成</string>
+    <string name="pe_settings_global_version">全局版本设置</string>
+    <string name="pe_settings_global_version_detail">设置为「跟随全局」的版本会使用这里的默认值</string>
+    <string name="pe_global_version_section">版本行为</string>
+    <string name="pe_global_version_caption">所有「跟随全局」的版本都会应用这里的设置</string>
+    <string name="pe_global_version_renderer">渲染器兼容</string>
+    <string name="pe_global_version_renderer_caption">SFPEW 兼容层的默认行为</string>
+    <string name="pe_global_version_hint">「跟随全局」的版本使用这里的值；单个版本可以在它自己的版本配置里单独修改。</string>
 </resources>
