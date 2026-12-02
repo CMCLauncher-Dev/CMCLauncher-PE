@@ -1,9 +1,11 @@
 package com.cmc.launcher.viewmodel
 
 import android.app.Activity
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cmc.launcher.game.launch.GameLaunchFlow
+import com.cmc.launcher.game.launch.LaunchPrecheck
 import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.installed.VersionsManager
 import com.cmc.launcher.ui.screens.content.elements.LaunchGameOperation
@@ -11,6 +13,7 @@ import com.cmc.launcher.ui.screens.content.elements.QuickPlay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 class LaunchGameViewModel : ViewModel() {
     private val _launchFlow = MutableStateFlow<GameLaunchFlow?>(null)
@@ -20,6 +23,26 @@ class LaunchGameViewModel : ViewModel() {
     private val _launchGameOperation = MutableStateFlow<LaunchGameOperation>(LaunchGameOperation.None)
 
     val launchGameOperation = _launchGameOperation.asStateFlow()
+
+    fun precheckThenLaunch(
+        activity: Activity,
+        version: com.cmc.launcher.game.version.installed.Version,
+        quickPlay: com.cmc.launcher.ui.screens.content.elements.QuickPlay?,
+        skipAccountRefresh: Boolean
+    ) {
+        viewModelScope.launch {
+            val items = LaunchPrecheck.check(activity.applicationContext, version)
+            if (items.isEmpty()) {
+                updateOperation(
+                    LaunchGameOperation.RealLaunch(version, quickPlay, skipAccountRefresh)
+                )
+            } else {
+                updateOperation(
+                    LaunchGameOperation.Precheck(version, quickPlay, skipAccountRefresh, items)
+                )
+            }
+        }
+    }
 
     fun start(
         activity: Activity,

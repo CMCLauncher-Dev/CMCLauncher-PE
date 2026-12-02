@@ -18,7 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import com.cmc.launcher.R
+import com.cmc.launcher.game.launch.CrashInsightAnalyzer
 import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.ui.components.SimpleAlertDialog
 import com.cmc.launcher.ui.kit.CmcButton
@@ -37,6 +39,7 @@ internal fun CrashNoticeCard(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var dismissed by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<String?>(null) }
+    var insight by remember { mutableStateOf<com.cmc.launcher.game.launch.CrashInsight?>(null) }
     val acknowledged = remember { AllSettings.lastCrashAcknowledged.state }
     val report = remember(acknowledged) {
         CrashReporter.directory(context)
@@ -78,6 +81,15 @@ internal fun CrashNoticeCard(modifier: Modifier = Modifier) {
                 }
             )
             CmcButton(
+                text = stringResource(R.string.pe_crash_notice_insight),
+                filled = false,
+                onClick = {
+                    scope.launch {
+                        insight = CrashInsightAnalyzer.analyze(null)
+                    }
+                }
+            )
+            CmcButton(
                 text = stringResource(R.string.pe_crash_notice_export),
                 filled = false,
                 onClick = {
@@ -100,17 +112,45 @@ internal fun CrashNoticeCard(modifier: Modifier = Modifier) {
             )
         }
     }
-    detail?.let { text ->
+    insight?.let { result ->
         SimpleAlertDialog(
-            title = stringResource(R.string.pe_crash_notice_title),
+            title = stringResource(R.string.pe_insight_title),
             text = {
                 Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodySmall
+                    text = result.summary,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Text(
+                    text = result.suggestion,
+                    modifier = Modifier.padding(top = Space.sm),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = stringResource(R.string.pe_insight_disclaimer),
+                    modifier = Modifier.padding(top = Space.md),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
-            onDismiss = { detail = null }
+            onDismiss = { insight = null }
         )
+    }
+    if (insight == null) {
+        detail?.let { text ->
+            SimpleAlertDialog(
+                title = stringResource(R.string.pe_crash_notice_title),
+                text = {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                },
+                onDismiss = { detail = null }
+            )
+        }
     }
 }
 

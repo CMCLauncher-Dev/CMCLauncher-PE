@@ -213,7 +213,7 @@ fun LaunchGameOperation(
                         messageSdk30 = activity.getString(R.string.renderer_version_storage_permissions_sdk30, renderer.getRendererName()),
                         onDialogCancel = {
 
-                            launchGameViewModel.updateOperation(LaunchGameOperation.RealLaunch(version, quickPlay))
+                            launchGameViewModel.precheckThenLaunch(activity, version, quickPlay, false)
                         }
                     )
                 }
@@ -229,7 +229,7 @@ fun LaunchGameOperation(
                 text = stringResource(R.string.renderer_version_unsupported_warning, renderer.getRendererName()),
                 confirmText = stringResource(R.string.generic_anyway),
                 onConfirm = {
-                    launchGameViewModel.updateOperation(LaunchGameOperation.RealLaunch(version, quickPlay))
+                    launchGameViewModel.precheckThenLaunch(activity, version, quickPlay, false)
                 },
                 onDismiss = {
                     launchGameViewModel.updateOperation(LaunchGameOperation.None)
@@ -245,7 +245,7 @@ fun LaunchGameOperation(
                 text = stringResource(R.string.plugin_unsupported_warning, plugins.joinToString(", ") { it.appName }),
                 confirmText = stringResource(R.string.generic_anyway),
                 onConfirm = {
-                    launchGameViewModel.updateOperation(LaunchGameOperation.RealLaunch(version, quickPlay))
+                    launchGameViewModel.precheckThenLaunch(activity, version, quickPlay, false)
                 },
                 onDismiss = {
                     launchGameViewModel.updateOperation(LaunchGameOperation.None)
@@ -312,7 +312,7 @@ fun LaunchGameOperation(
                     return@LaunchedEffect
                 }
 
-                launchGameViewModel.updateOperation(LaunchGameOperation.RealLaunch(version, quickPlay))
+                launchGameViewModel.precheckThenLaunch(activity, version, quickPlay, false)
             }
         }
         is LaunchGameOperation.AccountRelogin -> {
@@ -423,10 +423,25 @@ fun LaunchGameOperation(
                     )
                 },
                 onRetry = {
-                    launchGameViewModel.updateOperation(LaunchGameOperation.RealLaunch(state.version, state.quickPlay))
+                    launchGameViewModel.precheckThenLaunch(activity, state.version, state.quickPlay, false)
                 },
                 onCancel = {
                     launchGameViewModel.updateOperation(LaunchGameOperation.None)
+                }
+            )
+        }
+        is LaunchGameOperation.Precheck -> {
+            LaunchPrecheckDialog(
+                items = operation.items,
+                onCancel = { launchGameViewModel.updateOperation(LaunchGameOperation.None) },
+                onContinue = {
+                    launchGameViewModel.updateOperation(
+                        LaunchGameOperation.RealLaunch(
+                            operation.version,
+                            operation.quickPlay,
+                            operation.skipAccountRefresh
+                        )
+                    )
                 }
             )
         }
