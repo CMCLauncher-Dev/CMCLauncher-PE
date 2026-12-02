@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -240,6 +243,12 @@ class MainActivity : BaseAppCompatActivity() {
                 ObserveFullScreenSetting(AllSettings.launcherFullScreen.state)
                 val guides = rememberAppGuides(eventViewModel)
                 Box(Modifier.fillMaxSize()) {
+                    com.cmc.launcher.ui.components.DownloadStatusBanner(
+                        Modifier
+                            .align(androidx.compose.ui.Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
+                    )
                     GuideHost(
                         guides.mainScreen,
                         nextTip = { NextTipLabel(it) }

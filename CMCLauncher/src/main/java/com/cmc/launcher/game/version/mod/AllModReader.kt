@@ -1,6 +1,12 @@
 package com.cmc.launcher.game.version.mod
 
 import android.util.Log
+import com.cmc.launcher.game.version.mod.reader.FabricModMetadataReader
+import com.cmc.launcher.game.version.mod.reader.ForgeNewModMetadataReader
+import com.cmc.launcher.game.version.mod.reader.ForgeOldModMetadataReader
+import com.cmc.launcher.game.version.mod.reader.OptiFineModReader
+import com.cmc.launcher.game.version.mod.reader.PackMcMetadataReader
+import com.cmc.launcher.game.version.mod.reader.QuiltModMetadataReader
 import com.cmc.launcher.utils.file.UnpackZipException
 import com.cmc.launcher.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
@@ -18,7 +24,7 @@ import java.util.Locale
 
 private const val TAG = "AllModReader"
 
-const val READER_PARALLELISM = 8
+val READER_PARALLELISM: Int = (Runtime.getRuntime().availableProcessors() * 2).coerceIn(8, 16)
 
 class AllModReader(val modsDir: File) {
     val resultsMutex = Mutex()
@@ -55,23 +61,44 @@ class AllModReader(val modsDir: File) {
 
         buildList {
             val taskChannel = Channel<ReadTask<T>>(Channel.UNLIMITED)
+            val buckets = List(READER_PARALLELISM) { mutableListOf<T>() }
 
-            val workers = List(READER_PARALLELISM) {
+            val workers = List(READER_PARALLELISM) { index ->
                 launch(Dispatchers.IO) {
+                    val bucket = buckets[index]
                     for (task in taskChannel) {
-                        val mod = task.execute()
-                        resultsMutex.withLock {
-                            add(mod)
-                        }
+                        bucket.add(task.execute())
                     }
                 }
             }
-
             tasks.forEach { taskChannel.send(it) }
             taskChannel.close()
-
             workers.joinAll()
+            buckets.forEach { addAll(it) }
         }
+    }
+
+    private fun matchReaders(file: File, readers: Array<ModMetadataReader>): List<ModMetadataReader> {
+        val names = runCatching {
+            java.util.zip.ZipFile(file).use { zip ->
+                zip.entries().asSequence().map { it.name }.toHashSet()
+            }
+        }.getOrNull() ?: return readers.toList()
+        val matched = ArrayList<ModMetadataReader>(2)
+        readers.forEach { reader ->
+            val hit = when (reader) {
+                FabricModMetadataReader -> names.contains("fabric.mod.json")
+                QuiltModMetadataReader -> names.contains("quilt.mod.json")
+                ForgeNewModMetadataReader ->
+                    names.contains("META-INF/mods.toml") || names.contains("META-INF/neoforge.mods.toml")
+                ForgeOldModMetadataReader -> names.contains("mcmod.info")
+                PackMcMetadataReader -> names.contains("pack.mcmeta")
+                OptiFineModReader -> names.any { it.startsWith("optifine/") }
+                else -> true
+            }
+            if (hit) matched.add(reader)
+        }
+        return if (matched.isEmpty()) readers.toList() else matched
     }
 
     private class ReadTask<T>(
@@ -88,15 +115,19 @@ class AllModReader(val modsDir: File) {
                     file.extension
                 }
 
-                return MOD_READERS[extension]?.firstNotNullOfOrNull { reader ->
+                val readers = MOD_READERS[extension]
+                    ?: throw IllegalArgumentException("No matching reader for extension: $extension")
+                val candidates = if (extension == "jar" || extension == "zip") {
+                    matchReaders(file, readers)
+                } else {
+                    readers.toList()
+                }
+                return candidates.firstNotNullOfOrNull { reader ->
                     runCatching {
-                        pack(
-                            reader.fromLocal(file)
-                        )
+                        pack(reader.fromLocal(file))
                     }.onFailure { e ->
                         if (e !is UnpackZipException) Log.d(TAG, "Exception encountered while parsing the mod", e)
                     }.getOrNull()
-
                 } ?: throw IllegalArgumentException("No matching reader for extension: $extension")
             } catch (e: Exception) {
                 when (e) {

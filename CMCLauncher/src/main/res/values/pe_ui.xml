@@ -301,4 +301,6 @@
     <string name="pe_orientation_title">Choose screen orientation</string>
     <string name="pe_orientation_detail">This only affects the launcher itself. Minecraft always runs in its own orientation. You can change this later in Settings - Appearance.</string>
     <string name="pe_orientation_change_hint">You can change this anytime in Settings - Appearance.</string>
+    <string name="pe_download_banner_running">Downloading %1$d task(s)…</string>
+    <string name="pe_download_banner_done">Download finished</string>
 </resources>
