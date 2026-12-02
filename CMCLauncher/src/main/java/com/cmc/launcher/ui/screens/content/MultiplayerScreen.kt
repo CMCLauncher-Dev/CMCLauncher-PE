@@ -53,6 +53,7 @@ import com.cmc.launcher.ui.screens.NormalNavKey
 import com.cmc.launcher.ui.theme.Alpha
 import com.cmc.launcher.ui.theme.CardShape
 import com.cmc.launcher.ui.theme.FieldShape
+import com.cmc.launcher.ui.theme.contentMaxWidth
 import com.cmc.launcher.ui.theme.Space
 import com.cmc.launcher.utils.file.shareFile
 import com.cmc.launcher.viewmodel.EventViewModel
@@ -82,7 +83,7 @@ fun MultiplayerScreen(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             MultiplayerContent(
                 modifier = Modifier
-                    .widthIn(max = 760.dp)
+                    .widthIn(max = contentMaxWidth())
                     .fillMaxSize(),
                 onShareLogs = shareLogs
             )

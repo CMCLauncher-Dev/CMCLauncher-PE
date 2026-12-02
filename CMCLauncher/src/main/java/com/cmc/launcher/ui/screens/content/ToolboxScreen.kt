@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
@@ -30,6 +32,7 @@ import com.cmc.launcher.ui.screens.content.backup.InstanceBackupDialog
 import com.cmc.launcher.ui.screens.content.transfer.ReceiveInstanceDialog
 import com.cmc.launcher.ui.screens.content.transfer.SendInstanceDialog
 import com.cmc.launcher.ui.screens.navigateTo
+import com.cmc.launcher.ui.theme.contentMaxWidth
 import com.cmc.launcher.ui.theme.Space
 import com.cmc.launcher.viewmodel.ScreenBackStackViewModel
 
@@ -43,7 +46,13 @@ fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel) {
     var backup by rememberSaveable { mutableStateOf<BackupPage?>(null) }
     BaseScreen(screenKey = NormalNavKey.Toolbox, currentKey = main.currentKey) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            CmcPanel(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(Space.screenH)) {
+            CmcPanel(
+                Modifier
+                    .widthIn(max = contentMaxWidth())
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(Space.screenH)
+            ) {
                 CmcListAction(
                     title = stringResource(R.string.terracotta_terracotta),
                     iconRes = R.drawable.ic_group_filled,

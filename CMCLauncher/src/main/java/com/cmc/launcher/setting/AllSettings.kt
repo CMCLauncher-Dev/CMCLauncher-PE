@@ -19,6 +19,7 @@ import com.cmc.launcher.setting.enums.FpsDisplayMode
 import com.cmc.launcher.setting.enums.GamepadInputMode
 import com.cmc.launcher.setting.enums.GestureActionType
 import com.cmc.launcher.setting.enums.MirrorSourceType
+import com.cmc.launcher.setting.enums.LauncherOrientation
 import com.cmc.launcher.setting.enums.MouseControlMode
 import com.cmc.launcher.setting.enums.MouseTouchBlockMode
 import com.cmc.launcher.setting.enums.ResolutionRule
@@ -276,6 +277,8 @@ object AllSettings : SettingsRegistry() {
 
     val lastUpgradeCheck = longSetting("lastUpgradeCheck", 0L)
     val lastCrashAcknowledged = longSetting("lastCrashAcknowledged", 0L)
+    val launcherOrientation = enumSetting("launcherOrientation", LauncherOrientation.AUTO)
+    val launcherOrientationChosen = boolSetting("launcherOrientationChosen", false)
 
     val finishedGame = intSetting("finishedGame", 0)
 

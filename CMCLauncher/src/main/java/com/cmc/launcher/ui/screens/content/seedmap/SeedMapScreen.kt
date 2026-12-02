@@ -42,6 +42,7 @@ import com.cmc.launcher.ui.screens.NormalNavKey
 import com.cmc.launcher.ui.screens.TitledNavKey
 import com.cmc.launcher.ui.theme.Alpha
 import com.cmc.launcher.ui.theme.Radius
+import com.cmc.launcher.ui.theme.contentMaxWidth
 import com.cmc.launcher.ui.theme.Space
 import com.cmc.launcher.utils.copyText
 
@@ -70,7 +71,7 @@ fun SeedMapScreen(
     BaseScreen(screenKey = screenKey, currentKey = currentKey) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
-                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
+                modifier = Modifier.widthIn(max = contentMaxWidth()).fillMaxWidth(),
                 contentPadding = PaddingValues(Space.screenH),
                 verticalArrangement = Arrangement.spacedBy(Space.sm)
             ) {

@@ -53,6 +53,7 @@ import com.cmc.launcher.ui.screens.content.settings.MirrorSettingScreen
 import com.cmc.launcher.ui.screens.content.transfer.ReceiveInstanceDialog
 import com.cmc.launcher.ui.screens.onBack
 import com.cmc.launcher.ui.screens.rememberTransitionSpec
+import com.cmc.launcher.ui.theme.contentMaxWidth
 import com.cmc.launcher.ui.theme.Space
 import com.cmc.launcher.utils.CrashReporter
 import com.cmc.launcher.utils.file.shareFile
@@ -148,7 +149,7 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = contentMaxWidth()).fillMaxWidth(),
             contentPadding = PaddingValues(
                 start = Space.screenH, end = Space.screenH, bottom = Space.xxl
             )
