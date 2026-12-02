@@ -155,11 +155,13 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 }
             }
 
+            LaunchTiming.mark("account_ready")
             addTask(
                 icon = R.drawable.ic_extension_outlined,
                 title = androidText(R.string.launch_check_mods),
                 dispatcher = Dispatchers.IO
             ) { task ->
+                LaunchTiming.mark("mods_begin")
                 val patchedManifest = checkMods(version)
                 val manifest = patchedManifest ?: VersionInfoParser(version)
                     .setInheriting(skipIfNotExists = true)
@@ -168,6 +170,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
 
                 launchManifest = manifest
                 version.launchManifest = manifestString
+                LaunchTiming.mark("mods_ready")
 
                 patchedManifest?.let {
                     val libDownloader = GameLibDownloader(
@@ -192,10 +195,12 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 )
             }
 
+            LaunchTiming.mark("files_ready")
             addTask(
                 icon = R.drawable.ic_rocket_launch_filled,
                 title = androidText(R.string.main_launch_game)
             ) { _ ->
+                LaunchTiming.mark("jvm_spawn")
                 launchManifest?.let { manifest ->
                     version.launchManifest = GSON.toJson(
                         VersionInfoParser(version)
