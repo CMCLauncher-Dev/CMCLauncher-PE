@@ -301,4 +301,6 @@
     <string name="pe_orientation_title">选择屏幕方向</string>
     <string name="pe_orientation_detail">这里只影响启动器本身，Minecraft 游戏内的方向不受影响。之后可以在「设置 → 外观与下载」里修改。</string>
     <string name="pe_orientation_change_hint">之后可以在「设置 → 外观与下载」里修改。</string>
+    <string name="pe_download_banner_running">正在下载 %1$d 个任务…</string>
+    <string name="pe_download_banner_done">下载已完成</string>
 </resources>

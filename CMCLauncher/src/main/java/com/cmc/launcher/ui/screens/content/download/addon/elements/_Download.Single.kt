@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -239,8 +240,9 @@ private fun DownloadDialog(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth(
-                        fraction = if (hasDeps) 0.8f else 0.5f
+                        fraction = if (hasDeps) 0.92f else 0.9f
                     )
+                    .widthIn(min = 320.dp, max = 720.dp)
                     .heightIn(max = rememberDialogMaxHeight())
                     .fillMaxHeight(),
                 contentAlignment = Alignment.Center
@@ -309,14 +311,19 @@ private fun DownloadDialog(
                             Column(
                                 modifier = Modifier.weight(1f)
                             ) {
-                                MarqueeText(
+                                Text(
                                     modifier = if (hasDeps) {
                                         Modifier.padding(top = 8.dp)
                                     } else {
-                                        Modifier.align(Alignment.CenterHorizontally)
+                                        Modifier
+                                            .align(Alignment.CenterHorizontally)
+                                            .padding(horizontal = 8.dp)
                                     },
                                     text = stringResource(R.string.download_addon_install_addons_for_versions),
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
 
                                 val listState = rememberLazyListState()
