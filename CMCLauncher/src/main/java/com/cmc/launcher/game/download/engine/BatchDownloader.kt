@@ -48,6 +48,11 @@ class BatchDownloader(
 
     suspend fun run() {
 
+        if (requests.isEmpty()) {
+            onUpdate?.invoke(stats.snapshotProgress())
+            return
+        }
+
         requests.forEach { stats.registerFile(it.expectedSize) }
         systemicFailureCount.set(0)
         systemicAbortCause.set(null)
@@ -90,7 +95,7 @@ class BatchDownloader(
         val finished = stats.downloadedFiles
         if (finished != requests.size) {
             val failedCount = failures.size
-            val outcome = if (failedCount == 0) "all" else "$failedCount failed"
+            val outcome = if (failedCount == 0) "none" else "$failedCount failed"
             Logger.warning(TAG, "Completed-count mismatch: requests=" + requests.size
                     + " finished=" + finished + " failures=" + outcome)
         }
