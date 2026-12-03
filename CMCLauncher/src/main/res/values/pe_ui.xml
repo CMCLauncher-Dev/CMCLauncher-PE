@@ -322,4 +322,6 @@
     <string name="pe_update_file_empty">The downloaded file is empty.</string>
     <string name="pe_update_save_failed">Unable to save to Downloads</string>
     <string name="pe_launch_elapsed">Elapsed %1$02d:%2$02d</string>
+    <string name="pe_import_modpack_title">Import modpack</string>
+    <string name="pe_import_modpack_detail">Restore an exported modpack archive as a new instance</string>
 </resources>

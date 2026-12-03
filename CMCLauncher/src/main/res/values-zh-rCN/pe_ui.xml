@@ -322,4 +322,6 @@
     <string name="pe_update_file_empty">下载到的文件是空的。</string>
     <string name="pe_update_save_failed">无法保存到下载目录</string>
     <string name="pe_launch_elapsed">已用时 %1$02d:%2$02d</string>
+    <string name="pe_import_modpack_title">导入整合包</string>
+    <string name="pe_import_modpack_detail">把导出的整合包压缩包还原成新实例</string>
 </resources>

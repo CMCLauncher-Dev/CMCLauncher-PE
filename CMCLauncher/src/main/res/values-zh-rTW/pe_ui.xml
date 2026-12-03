@@ -322,4 +322,6 @@
     <string name="pe_update_file_empty">下載到的檔案是空的。</string>
     <string name="pe_update_save_failed">無法儲存到下載目錄</string>
     <string name="pe_launch_elapsed">已用時 %1$02d:%2$02d</string>
+    <string name="pe_import_modpack_title">匯入模組包</string>
+    <string name="pe_import_modpack_detail">把匯出的模組包壓縮檔還原成新實例</string>
 </resources>

@@ -71,6 +71,8 @@ class EventViewModel : ViewModel() {
 
         data class ImportControls(val uris: List<Uri>) : Event
 
+        data class ImportModpack(val uri: Uri) : Event
+
         data class DownloadPlugins(val link: Links): Event {
             data class Links(
                 val github: String,
