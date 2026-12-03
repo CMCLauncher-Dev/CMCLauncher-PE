@@ -7,9 +7,9 @@
 <p align="center">在 Android 上安装、管理与运行 Minecraft: Java Edition。</p>
 
 <p align="center">
-  <a href="https://github.com/ylh440104/CMCLauncher-PE/releases/latest">下载 APK</a> ·
-  <a href="https://github.com/ylh440104/CMCLauncher-PE/actions/workflows/cmc_build.yml">构建状态</a> ·
-  <a href="https://github.com/ylh440104/CMCLauncher-PE/issues">问题反馈</a>
+  <a href="https://github.com/CMCLauncher-Dev/CMCLauncher-PE/releases/latest">下载 APK</a> ·
+  <a href="https://github.com/CMCLauncher-Dev/CMCLauncher-PE/actions/workflows/cmc_build.yml">构建状态</a> ·
+  <a href="https://github.com/CMCLauncher-Dev/CMCLauncher-PE/issues">问题反馈</a>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 
 CMCLauncher PE 将账号、游戏版本、资源下载、Java 运行时和触屏操作整合到同一个启动器中。首页直接展示当前账号与游戏版本，常用内容可以固定为快捷卡片，版本管理和下载入口始终容易找到。
 
-PE 代表 Pure Edition。界面采用统一的卡片、配色和间距，页面、菜单与选中状态直接呈现，加载过程显示静态状态或实际进度。启动器不使用粒子、雨窗、液态玻璃、闪烁骨架与装饰性转场。用户操作产生的滚动、拖动、缩放以及 Minecraft 游戏画面保持正常。
+PE 代表 Pocket Edition。界面采用统一的卡片、配色和间距，页面、菜单与选中状态直接呈现，加载过程显示静态状态或实际进度。启动器不使用粒子、雨窗、液态玻璃、闪烁骨架与装饰性转场。用户操作产生的滚动、拖动、缩放以及 Minecraft 游戏画面保持正常。
 
 ## 目录
 
@@ -121,7 +121,7 @@ PE 代表 Pure Edition。界面采用统一的卡片、配色和间距，页面�
 
 ## 安装与更新
 
-1. 打开 [最新发布](https://github.com/ylh440104/CMCLauncher-PE/releases/latest)，下载文件名含 `arm64-v8a` 的 APK。
+1. 打开 [最新发布](https://github.com/CMCLauncher-Dev/CMCLauncher-PE/releases/latest)，下载文件名含 `arm64-v8a` 的 APK。
 2. 在系统提示中允许当前下载或文件管理应用安装 APK。
 3. 安装并打开 CMCLauncher PE，等待初始组件准备完成。
 4. 按实际使用场景授予通知、文件访问等权限。
@@ -285,7 +285,7 @@ Android 11 及以上可能限制外部文件管理器访问 `Android/data`。优
 
 构建流程准备 JDK、Gradle、Android NDK 和 Rust Android 工具链，然后构建 arm64 Debug APK。成功后会保存 `cmc-apk` artifact，并将 APK 发布到 `latest` Release。
 
-Actions artifact 有保存期限，长期下载请使用 [Releases](https://github.com/ylh440104/CMCLauncher-PE/releases)。对应运行记录可以用于核对提交、构建结果和日志。
+Actions artifact 有保存期限，长期下载请使用 [Releases](https://github.com/CMCLauncher-Dev/CMCLauncher-PE/releases)。对应运行记录可以用于核对提交、构建结果和日志。
 
 ### 工具链与配置来源
 
@@ -315,7 +315,7 @@ cargo install cargo-ndk --version 4.1.2 --locked
 下面的命令适用于已准备好 SDK、NDK、JDK 与 Rust 的构建环境，也可作为自定义 Actions 的构建步骤：
 
 ```bash
-git clone --recurse-submodules https://github.com/ylh440104/CMCLauncher-PE.git
+git clone --recurse-submodules https://github.com/CMCLauncher-Dev/CMCLauncher-PE.git
 cd CMCLauncher-PE
 chmod +x gradlew
 ./gradlew :CMCLauncher:assembleDebug -Darch=arm64 --stacktrace --no-daemon
@@ -363,7 +363,7 @@ Android 自适应图标、单色图标、旧版桌面图标、启动页与应用
 
 交流群（QQ）：**1109227186**。安装、配置和启动问题可以在群里直接问，附上版本与日志会更快定位。
 
-提交 [Issue](https://github.com/ylh440104/CMCLauncher-PE/issues) 时，尽量提供可以复现问题的信息：
+提交 [Issue](https://github.com/CMCLauncher-Dev/CMCLauncher-PE/issues) 时，尽量提供可以复现问题的信息：
 
 - 设备型号、Android 版本、GPU 和可用内存。
 - 应用版本或对应的构建提交。
