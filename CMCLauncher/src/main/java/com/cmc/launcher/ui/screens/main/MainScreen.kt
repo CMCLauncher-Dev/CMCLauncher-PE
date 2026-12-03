@@ -81,6 +81,7 @@ import com.cmc.launcher.ui.screens.content.LauncherScreen
 import com.cmc.launcher.ui.screens.content.LogViewScreen
 import com.cmc.launcher.ui.screens.content.ToolboxScreen
 import com.cmc.launcher.ui.screens.content.seedmap.SeedMapScreen
+import com.cmc.launcher.ui.screens.content.settings.GlobalVersionSettingScreen
 import com.cmc.launcher.ui.screens.content.MultiplayerScreen
 import com.cmc.launcher.ui.screens.content.SettingsScreen
 import com.cmc.launcher.ui.screens.content.VersionExportScreen
@@ -138,7 +139,9 @@ fun MainScreen(
 
     val mainScreenKey = screenBackStackModel.mainScreen.currentKey
     val inLauncherScreen = mainScreenKey == null || mainScreenKey is NormalNavKey.LauncherMain
-    val inToolboxScreen = mainScreenKey is NormalNavKey.Toolbox || mainScreenKey is NormalNavKey.Multiplayer
+    val inToolboxScreen = mainScreenKey is NormalNavKey.Toolbox ||
+        mainScreenKey is NormalNavKey.Multiplayer ||
+        mainScreenKey is NormalNavKey.GlobalVersion
     val inDownloadScreen = mainScreenKey is NestedNavKey.Download
     val inSettingsScreen = mainScreenKey is NestedNavKey.Settings
 
@@ -505,6 +508,12 @@ private fun NavigationUI(
                 }
                 entry<NormalNavKey.SeedMap> { key ->
                     SeedMapScreen(
+                        screenKey = key,
+                        currentKey = screenBackStackModel.mainScreen.currentKey
+                    )
+                }
+                entry<NormalNavKey.GlobalVersion> { key ->
+                    GlobalVersionSettingScreen(
                         screenKey = key,
                         currentKey = screenBackStackModel.mainScreen.currentKey
                     )

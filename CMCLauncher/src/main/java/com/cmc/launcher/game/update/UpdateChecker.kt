@@ -10,7 +10,7 @@ import java.net.URL
 import java.time.Instant
 
 data class UpdateRelease(
-    val tag: String,
+    val version: String,
     val name: String,
     val pageUrl: String,
     val apkUrl: String?,
@@ -21,52 +21,93 @@ data class UpdateRelease(
 
 object UpdateChecker {
 
-    private const val RELEASES_URL = "https://api.github.com/repos/CMCLauncher-Dev/CMCLauncher-PE/releases?per_page=20"
+    private const val RELEASES_URL =
+        "https://api.github.com/repos/CMCLauncher-Dev/CMCLauncher-PE/releases?per_page=30"
 
-    suspend fun latest(channel: UpdateChannel): UpdateRelease? = withContext(Dispatchers.IO) {
-        val connection = URL(RELEASES_URL).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 15_000
-        connection.setRequestProperty("Accept", "application/vnd.github+json")
-        connection.setRequestProperty("User-Agent", "CMCLauncher")
-        try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
-            val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-            for (index in 0 until releases.length()) {
-                val release = releases.getJSONObject(index)
-                if (release.optBoolean("draft")) continue
-                val prerelease = release.optBoolean("prerelease")
-                if (channel == UpdateChannel.STABLE && prerelease) continue
-                return@withContext parse(release, prerelease)
+    private val VERSION_PATTERN = Regex("""(\d+)\.(\d+)\.(\d+)""")
+
+    suspend fun latest(channel: UpdateChannel, preferLite: Boolean): UpdateRelease? =
+        withContext(Dispatchers.IO) {
+            val connection = URL(RELEASES_URL).openConnection() as HttpURLConnection
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 15_000
+            connection.setRequestProperty("Accept", "application/vnd.github+json")
+            connection.setRequestProperty("User-Agent", "CMCLauncher")
+            try {
+                if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
+                val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+                var best: UpdateRelease? = null
+                for (index in 0 until releases.length()) {
+                    val release = releases.getJSONObject(index)
+                    if (release.optBoolean("draft")) continue
+                    val prerelease = release.optBoolean("prerelease")
+                    if (channel == UpdateChannel.STABLE && prerelease) continue
+                    val parsed = parse(release, prerelease, preferLite) ?: continue
+                    if (best == null || compareVersions(parsed.version, best.version) > 0) {
+                        best = parsed
+                    }
+                }
+                best
+            } finally {
+                connection.disconnect()
             }
-            null
-        } finally {
-            connection.disconnect()
         }
+
+    fun isNewer(installed: String?, candidate: String): Boolean {
+        if (installed.isNullOrBlank()) return true
+        return compareVersions(candidate, installed) > 0
     }
 
-    private fun parse(release: JSONObject, prerelease: Boolean): UpdateRelease {
-        val assets = release.optJSONArray("assets") ?: JSONArray()
-        var apkUrl: String? = null
-        var apkSize = 0L
-        for (index in 0 until assets.length()) {
-            val asset = assets.getJSONObject(index)
-            if (asset.optString("name").endsWith(".apk")) {
-                apkUrl = asset.optString("browser_download_url")
-                apkSize = asset.optLong("size", 0L)
-                break
-            }
-        }
+    private fun parse(
+        release: JSONObject,
+        prerelease: Boolean,
+        preferLite: Boolean
+    ): UpdateRelease? {
+        val name = release.optString("name").ifBlank { release.optString("tag_name") }
+        val version = extractVersion(name) ?: extractVersion(release.optString("tag_name")) ?: return null
+        val asset = pickAsset(release.optJSONArray("assets") ?: JSONArray(), preferLite) ?: return null
         return UpdateRelease(
-            tag = release.optString("tag_name"),
-            name = release.optString("name").ifBlank { release.optString("tag_name") },
+            version = version,
+            name = name,
             pageUrl = release.optString("html_url"),
-            apkUrl = apkUrl,
-            apkSize = apkSize,
+            apkUrl = asset.optString("browser_download_url").takeIf { it.isNotBlank() },
+            apkSize = asset.optLong("size", 0L),
             prerelease = prerelease,
             publishedAt = runCatching {
                 Instant.parse(release.optString("published_at")).toEpochMilli()
             }.getOrDefault(0L)
         )
+    }
+
+    private fun pickAsset(assets: JSONArray, preferLite: Boolean): JSONObject? {
+        var lite: JSONObject? = null
+        var full: JSONObject? = null
+        for (index in 0 until assets.length()) {
+            val asset = assets.getJSONObject(index)
+            val assetName = asset.optString("name")
+            if (!assetName.endsWith(".apk", ignoreCase = true)) continue
+            if (assetName.contains("lite", ignoreCase = true)) {
+                if (lite == null) lite = asset
+            } else {
+                if (full == null) full = asset
+            }
+        }
+        return if (preferLite) lite ?: full else full ?: lite
+    }
+
+    private fun extractVersion(text: String): String? {
+        val match = VERSION_PATTERN.find(text) ?: return null
+        return match.value
+    }
+
+    private fun compareVersions(left: String, right: String): Int {
+        val leftParts = left.split('.').mapNotNull { it.toIntOrNull() }
+        val rightParts = right.split('.').mapNotNull { it.toIntOrNull() }
+        for (index in 0 until maxOf(leftParts.size, rightParts.size)) {
+            val leftValue = leftParts.getOrElse(index) { 0 }
+            val rightValue = rightParts.getOrElse(index) { 0 }
+            if (leftValue != rightValue) return leftValue - rightValue
+        }
+        return 0
     }
 }

@@ -3,13 +3,16 @@ package com.cmc.launcher.ui.screens.content.download.addon.download
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -19,6 +22,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -33,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -324,49 +329,124 @@ fun DownloadAddonScreen(
     val title = project?.let { mcmod.getMcmodTitle(it.platformTitle(), context) } ?: key.projectId
     val icon = project?.platformIconUrl() ?: key.iconUrl
     BackHandler(enabled = overview) { overview = false }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-            AddonIcon(modifier = Modifier.clip(FieldShape), size = Size.touch, iconUrl = icon)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(key.platform.displayName, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            val favorite = FavoriteProjectsRepository.isFavorite(key.platform, key.projectId)
-            IconButton(enabled = project != null || favorite, onClick = {
-                if (favorite) FavoriteProjectsRepository.unfavorite(key.platform, key.projectId)
-                else project?.let { FavoriteProjectsRepository.favorite(it, model.classes) }
-            }) {
-                Icon(painterResource(if (favorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outlined),
-                    stringResource(if (favorite) R.string.favorite_added else R.string.favorite_add),
-                    tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+    val openVersion: (PlatformVersion) -> Unit = { version ->
+        val deps = version.platformDependencies().mapNotNull { dependency ->
+            val id = dependency.cacheKey()
+            val cached = model.cachedDependencyProject[id]
+            when {
+                cached != null -> DependencyEntry(dependency, cached)
+                id in model.notFoundDependencyProjects -> DependencyEntry(dependency, null, notFound = true)
+                id in model.failedDependencyProjects -> DependencyEntry(dependency, null)
+                else -> null
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
-            EditorChoices(listOf(stringResource(R.string.pe_addon_versions), stringResource(R.string.pe_addon_overview)),
-                if (overview) 1 else 0, { overview = it == 1 }, Modifier.weight(1f))
-            IconButton(onClick = { if (overview) model.getProject() else model.getVersions() },
-                enabled = if (overview) model.projectResult !is DownloadAddonState.Getting else model.versionsResult !is DownloadAddonState.Getting) {
-                Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.generic_refresh))
-            }
-        }
-        HorizontalDivider(Modifier.padding(top = Space.sm))
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            if (overview) ProjectDetails(model.projectResult, model.classes, model::getProject) {
+        onItemClicked(model.classes, version, icon, deps)
+    }
+    val content: @Composable () -> Unit = {
+        if (overview) {
+            ProjectDetails(model.projectResult, model.classes, model::getProject) {
                 eventViewModel.sendEvent(EventViewModel.Event.OpenLink(it))
-            } else ProjectVersions(model, installedChecker) { version ->
-                val deps = version.platformDependencies().mapNotNull { dependency ->
-                    val id = dependency.cacheKey()
-                    val cached = model.cachedDependencyProject[id]
-                    when {
-                        cached != null -> DependencyEntry(dependency, cached)
-                        id in model.notFoundDependencyProjects -> DependencyEntry(dependency, null, notFound = true)
-                        id in model.failedDependencyProjects -> DependencyEntry(dependency, null)
-                        else -> null
-                    }
-                }
-                onItemClicked(model.classes, version, icon, deps)
             }
+        } else {
+            ProjectVersions(model, installedChecker, openVersion)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val twoPane = maxWidth > maxHeight
+        val paneWidth = (maxWidth * 0.4f).coerceIn(240.dp, 380.dp)
+        if (twoPane) {
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .width(paneWidth)
+                        .fillMaxHeight()
+                        .padding(horizontal = Space.md, vertical = Space.sm),
+                    verticalArrangement = Arrangement.spacedBy(Space.sm)
+                ) {
+                    AddonHeader(key, title, icon, project, model, Modifier.fillMaxWidth())
+                    AddonTabs(overview, { overview = it }, model, Modifier.fillMaxWidth())
+                }
+                VerticalDivider()
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    content()
+                }
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                AddonHeader(
+                    key, title, icon, project, model,
+                    Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)
+                )
+                AddonTabs(overview, { overview = it }, model, Modifier.fillMaxWidth().padding(horizontal = Space.md))
+                HorizontalDivider(Modifier.padding(top = Space.sm))
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddonHeader(
+    key: NormalNavKey.DownloadAddon,
+    title: String,
+    icon: String?,
+    project: PlatformProject?,
+    model: DownloadScreenViewModel,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.md)
+    ) {
+        AddonIcon(modifier = Modifier.clip(FieldShape), size = Size.touch, iconUrl = icon)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                key.platform.displayName,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        val favorite = FavoriteProjectsRepository.isFavorite(key.platform, key.projectId)
+        IconButton(enabled = project != null || favorite, onClick = {
+            if (favorite) FavoriteProjectsRepository.unfavorite(key.platform, key.projectId)
+            else project?.let { FavoriteProjectsRepository.favorite(it, model.classes) }
+        }) {
+            Icon(
+                painterResource(if (favorite) R.drawable.ic_favorite_filled else R.drawable.ic_favorite_outlined),
+                stringResource(if (favorite) R.string.favorite_added else R.string.favorite_add),
+                tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddonTabs(
+    overview: Boolean,
+    onOverview: (Boolean) -> Unit,
+    model: DownloadScreenViewModel,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        EditorChoices(
+            listOf(stringResource(R.string.pe_addon_versions), stringResource(R.string.pe_addon_overview)),
+            if (overview) 1 else 0,
+            { onOverview(it == 1) },
+            Modifier.weight(1f)
+        )
+        IconButton(
+            onClick = { if (overview) model.getProject() else model.getVersions() },
+            enabled = if (overview) model.projectResult !is DownloadAddonState.Getting
+            else model.versionsResult !is DownloadAddonState.Getting
+        ) {
+            Icon(painterResource(R.drawable.ic_refresh), stringResource(R.string.generic_refresh))
         }
     }
 }

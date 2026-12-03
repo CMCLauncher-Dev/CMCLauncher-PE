@@ -16,21 +16,16 @@ import com.cmc.launcher.ui.base.BaseScreen
 import com.cmc.launcher.ui.kit.CmcPanel
 import com.cmc.launcher.ui.kit.CmcSection
 import com.cmc.launcher.ui.kit.CmcSwitchRow
-import com.cmc.launcher.ui.screens.NestedNavKey
 import com.cmc.launcher.ui.screens.NormalNavKey
 import com.cmc.launcher.ui.screens.TitledNavKey
 import com.cmc.launcher.ui.theme.Space
 
 @Composable
 fun GlobalVersionSettingScreen(
-    key: NestedNavKey.Settings,
-    settingsScreenKey: TitledNavKey?,
-    mainScreenKey: TitledNavKey?
+    screenKey: NormalNavKey.GlobalVersion,
+    currentKey: TitledNavKey?
 ) {
-    BaseScreen(
-        Triple(key, mainScreenKey, false),
-        Triple(NormalNavKey.Settings.GlobalVersion, settingsScreenKey, false)
-    ) {
+    BaseScreen(screenKey, currentKey) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
