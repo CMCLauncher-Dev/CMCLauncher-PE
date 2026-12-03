@@ -47,28 +47,53 @@ import java.util.UUID
 import kotlin.coroutines.CoroutineContext
 import io.ktor.client.plugins.ResponseException as KtorResponseException
 
+// 日志标签
+// Log tag
 private const val TAG = "AccountUtils"
 
+/**
+ * 是否为第三方 Auth Server 账号。
+ *
+ * Whether this is a third-party Auth Server account.
+ */
 fun Account.isAuthServerAccount(): Boolean {
     return !isLocalAccount() && !Objects.isNull(otherBaseUrl) && otherBaseUrl != "0"
 }
 
+// 是否为微软账号
+// Whether this is a Microsoft account
 fun Account.isMicrosoftAccount(): Boolean {
     return accountType == AccountType.MICROSOFT.tag
 }
 
+// 是否为本地（离线）账号
+// Whether this is a local (offline) account
 fun Account.isLocalAccount(): Boolean {
     return accountType == AccountType.LOCAL.tag
 }
 
+// 是否无需登录（null 或本地账号）
+// Whether no login is required (null or local account)
 fun Account?.isNoLoginRequired(): Boolean {
     return this == null || isLocalAccount()
 }
 
+// 是否允许更换皮肤（微软或本地账号）
+// Whether skin changes are allowed (Microsoft or local accounts)
 fun Account.isSkinChangeAllowed(): Boolean {
     return isMicrosoftAccount() || isLocalAccount()
 }
 
+/**
+ * 账号类型排序优先级（用于账号列表排序）。
+ *
+ * 微软账号优先级最高（0），未知类型排最后。
+ *
+ * Sort priority of the account type (used for sorting the account list).
+ *
+ * Microsoft accounts have the highest priority (0); unknown types sort
+ * last.
+ */
 fun Account.accountTypePriority(): Int {
     return when (this.accountType) {
         AccountType.MICROSOFT.tag -> 0
@@ -77,10 +102,26 @@ fun Account.accountTypePriority(): Int {
     }
 }
 
+// 微软登录任务的 ID
+// ID of the Microsoft login task
 private const val MICROSOFT_LOGGING_TASK = "microsoft_logging_task"
 
+// 是否正在进行微软登录
+// Whether a Microsoft login is currently in progress
 fun isMicrosoftLogging() = TaskSystem.containsTask(MICROSOFT_LOGGING_TASK)
 
+/**
+ * 启动微软账号登录流程（设备码方式）。
+ *
+ * 流程：获取设备码 -> 打开验证页面（内置 Web 或系统浏览器）
+ * -> 轮询令牌 -> 完成微软认证 -> 保存账号。
+ *
+ * Starts the Microsoft account login flow (device code method).
+ *
+ * Flow: fetch device code -> open the verification page (built-in Web or
+ * system browser) -> poll for the token -> complete Microsoft
+ * authentication -> save the account.
+ */
 fun microsoftLogin(
     context: Context,
     useSystemBrowser: Boolean,
@@ -186,6 +227,20 @@ fun microsoftLogin(
     TaskSystem.submitTask(task)
 }
 
+/**
+ * 执行微软认证（挂起函数）。
+ *
+ * 根据认证类型（Access/Refresh）完成令牌交换、
+ * XBL/XSTS 令牌获取、Minecraft 认证与游戏所有权验证，
+ * 并通过回调更新进度与提示信息。
+ *
+ * Performs Microsoft authentication (suspend function).
+ *
+ * Depending on the auth type (Access/Refresh) it completes the token
+ * exchange, XBL/XSTS token retrieval, Minecraft authentication and game
+ * ownership verification, updating progress and messages via the
+ * callback.
+ */
 private suspend fun microsoftAuth(
     authType: AuthType,
     refreshToken: String,
@@ -224,6 +279,15 @@ private suspend fun microsoftAuth(
     }
 }
 
+/**
+ * 刷新微软账号（使用 Refresh Token 重新认证）。
+ *
+ * 若该账号已有刷新任务在运行则返回 null。
+ *
+ * Refreshes a Microsoft account (re-authenticates with the refresh token).
+ *
+ * Returns null if a refresh task for this account is already running.
+ */
 fun microsoftRefresh(
     account: Account,
     onSuccess: suspend (Account, Task) -> Unit,
@@ -247,6 +311,17 @@ fun microsoftRefresh(
     )
 }
 
+/**
+ * 使用 Refresh Token 刷新微软账号（挂起函数）。
+ *
+ * 刷新成功后将新的令牌与 Profile 信息写回当前账号。
+ *
+ * Refreshes a Microsoft account using the refresh token (suspend
+ * function).
+ *
+ * On success the new tokens and profile info are written back to the
+ * current account.
+ */
 suspend fun Account.refreshMicrosoft(
     task: Task,
     coroutineContext: CoroutineContext = Dispatchers.IO
@@ -269,6 +344,15 @@ suspend fun Account.refreshMicrosoft(
     }
 }
 
+/**
+ * 第三方 Auth Server 账号登录。
+ *
+ * 若该账号已有登录任务在运行则返回 null。
+ *
+ * Third-party Auth Server account login.
+ *
+ * Returns null if a login task for this account is already running.
+ */
 fun otherLogin(
     context: Context,
     account: Account,
@@ -289,11 +373,19 @@ fun otherLogin(
     ).justLogin(context, account)
 }
 
+// 判断异常是否表示需要重新登录（凭据过期或 403）
+// Determines whether the exception indicates a re-login is required
+// (expired credentials or 403)
 fun Throwable.isReloginRequired(): Boolean {
     return this is CredentialsExpiredException ||
             (this is ResponseException && statusCode == 403)
 }
 
+/**
+ * 将账号相关异常转换为本地化的错误提示文本。
+ *
+ * Converts an account-related exception into a localized error message.
+ */
 fun accountErrorText(th: Throwable): AndroidStringText = when (th) {
     is NotPurchasedMinecraftException -> toLocal()
     is MinecraftProfileException -> th.toLocal()
@@ -311,6 +403,11 @@ fun accountErrorText(th: Throwable): AndroidStringText = when (th) {
     }
 }
 
+/**
+ * 创建并保存一个本地（离线）账号。
+ *
+ * Creates and saves a local (offline) account.
+ */
 fun localLogin(userName: String, userUUID: String?) {
     val account = if (userUUID != null) {
         Account(
@@ -328,21 +425,41 @@ fun localLogin(userName: String, userUUID: String?) {
     AccountsManager.saveAccount(account)
 }
 
+// 用于将 32 位无连字符 UUID 字符串格式化为标准形式的正则
+// Regex used to format a 32-char hyphen-less UUID string into the
+// standard form
 private val regex = Regex("(\\w{8})(\\w{4})(\\w{4})(\\w{4})(\\w{12})")
 
+// 将无连字符的 UUID 字符串解析为 UUID
+// Parses a hyphen-less UUID string into a UUID
 fun accountUUID(input: String): UUID {
     val formatted = regex.replace(input, "$1-$2-$3-$4-$5")
     return UUID.fromString(formatted)
 }
 
+// 将 UUID 转换为无连字符的字符串
+// Converts a UUID to a hyphen-less string
 fun accountUUID(input: UUID): String {
     return input.toString().replace("-", "")
 }
 
+// 根据用户名生成离线模式下的确定性 UUID
+// Generates a deterministic UUID for offline mode from the username
 fun getUUIDFromUserName(username: String): UUID {
     return UUID.nameUUIDFromBytes(("OfflinePlayer:$username").toByteArray(Charsets.UTF_8))
 }
 
+/**
+ * 添加第三方 Auth Server（异步任务）。
+ *
+ * 解析服务器完整 URL（支持 Nide8 通行证 ID），
+ * 获取服务器元信息后保存。
+ *
+ * Adds a third-party Auth Server (asynchronous task).
+ *
+ * Resolves the full server URL (supports Nide8 passport IDs), fetches
+ * the server meta info and saves it.
+ */
 fun addOtherServer(
     serverUrl: String,
     onThrowable: (Throwable) -> Unit = {}
@@ -396,6 +513,11 @@ fun addOtherServer(
     TaskSystem.submitTask(task)
 }
 
+/**
+ * 获取账号类型的显示名称（可组合函数）。
+ *
+ * Gets the display name of the account type (composable function).
+ */
 @Composable
 fun getAccountTypeName(account: Account): String {
     return if (account.isMicrosoftAccount()) {
@@ -407,6 +529,18 @@ fun getAccountTypeName(account: Account): String {
     }
 }
 
+/**
+ * 尝试解析 Auth Server 的完整 URL。
+ *
+ * 会探测响应头中的 x-authlib-injector-api-location 以重定向到
+ * 实际 API 位置；失败时返回补全 https 后的原始 URL。
+ *
+ * Tries to resolve the full URL of an Auth Server.
+ *
+ * Probes the x-authlib-injector-api-location response header to
+ * redirect to the actual API location; falls back to the original URL
+ * with https added on failure.
+ */
 fun tryGetFullServerUrl(baseUrl: String): String {
     fun String.addSlashIfMissing(): String {
         if (!endsWith("/")) return "$this/"
@@ -439,12 +573,16 @@ fun tryGetFullServerUrl(baseUrl: String): String {
     }
 }
 
+// 若 URL 缺少协议前缀则补全 https，并统一转为小写
+// Adds the https prefix if the URL lacks a protocol, and lowercases it
 private fun addHttpsIfMissing(baseUrl: String): String {
     return if (!baseUrl.startsWith("http://", true) && !baseUrl.startsWith("https://")) {
         "https://$baseUrl".lowercase(Locale.ROOT)
     } else baseUrl.lowercase(Locale.ROOT)
 }
 
+// 判断是否为合法的 Nide8 通行证 ID（32 位十六进制字符串）
+// Checks whether the input is a valid Nide8 passport ID (32 hex chars)
 private fun isValidPassportId(id: String): Boolean {
     val pattern = Regex("^[0-9a-f]{32}$", RegexOption.IGNORE_CASE)
     return pattern.matches(id)
