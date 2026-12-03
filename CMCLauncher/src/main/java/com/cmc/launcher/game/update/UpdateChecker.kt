@@ -24,7 +24,7 @@ object UpdateChecker {
     private const val RELEASES_URL =
         "https://api.github.com/repos/CMCLauncher-Dev/CMCLauncher-PE/releases?per_page=30"
 
-    private val VERSION_PATTERN = Regex("""(\d+)\.(\d+)\.(\d+)""")
+    private val VERSION_PATTERN = Regex("""(?<!\d)(\d+)\.(\d+)\.(\d+)(?!\d)""")
 
     suspend fun latest(channel: UpdateChannel, preferLite: Boolean): UpdateRelease? =
         withContext(Dispatchers.IO) {
@@ -64,7 +64,7 @@ object UpdateChecker {
         preferLite: Boolean
     ): UpdateRelease? {
         val name = release.optString("name").ifBlank { release.optString("tag_name") }
-        val version = extractVersion(name) ?: extractVersion(release.optString("tag_name")) ?: return null
+        val version = extractVersion(release.optString("tag_name")) ?: extractVersion(name) ?: return null
         val asset = pickAsset(release.optJSONArray("assets") ?: JSONArray(), preferLite) ?: return null
         return UpdateRelease(
             version = version,
@@ -100,14 +100,29 @@ object UpdateChecker {
         return match.value
     }
 
+    private fun suffixRank(suffix: String): Int {
+        if (suffix.isBlank()) return 4
+        return when {
+            suffix.startsWith("rc") || suffix.startsWith("RC") -> 3
+            suffix.startsWith("beta") || suffix.startsWith("b") -> 2
+            suffix.startsWith("alpha") || suffix.startsWith("a") -> 1
+            else -> 0
+        }
+    }
+
+    private fun numericParts(version: String): List<Int> =
+        version.substringBefore('-')
+            .split('.')
+            .map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+
     private fun compareVersions(left: String, right: String): Int {
-        val leftParts = left.split('.').mapNotNull { it.toIntOrNull() }
-        val rightParts = right.split('.').mapNotNull { it.toIntOrNull() }
+        val leftParts = numericParts(left)
+        val rightParts = numericParts(right)
         for (index in 0 until maxOf(leftParts.size, rightParts.size)) {
             val leftValue = leftParts.getOrElse(index) { 0 }
             val rightValue = rightParts.getOrElse(index) { 0 }
             if (leftValue != rightValue) return leftValue - rightValue
         }
-        return 0
+        return suffixRank(left.substringAfter('-', "")) - suffixRank(right.substringAfter('-', ""))
     }
 }
