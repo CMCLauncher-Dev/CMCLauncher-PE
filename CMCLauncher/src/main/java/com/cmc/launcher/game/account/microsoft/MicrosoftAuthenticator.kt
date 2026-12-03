@@ -63,19 +63,50 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import io.ktor.client.request.forms.submitForm as submitFormRequest
 
+// 日志标签
+// Log tag
 private const val TAG = "MicrosoftAuth"
 
+// OAuth 授权范围列表
+// List of OAuth authorization scopes
 private val SCOPES = listOf("XboxLive.signin", "offline_access", "openid", "profile", "email")
+// 消费者租户（个人微软账号）
+// Consumer tenant (personal Microsoft accounts)
 private const val TENANT = "/consumers"
 
+// 设备码轮询的最大连续失败次数
+// Maximum number of consecutive polling failures for the device code
 private const val MAX_CONSECUTIVE_POLL_FAILURES = 5
 
+// 微软 OAuth 认证端点
+// Microsoft OAuth authentication endpoint
 const val MICROSOFT_AUTH_URL = "https://login.microsoftonline.com"
+// 微软 Live 令牌刷新端点
+// Microsoft Live token refresh endpoint
 const val LIVE_AUTH_URL = "https://login.live.com"
+// Xbox Live 认证端点
+// Xbox Live authentication endpoint
 const val XBL_AUTH_URL = "https://user.auth.xboxlive.com"
+// Xbox Secure Token Service 端点
+// Xbox Secure Token Service endpoint
 const val XSTS_AUTH_URL = "https://xsts.auth.xboxlive.com"
+// Minecraft 服务端点
+// Minecraft services endpoint
 const val MINECRAFT_SERVICES_URL = "https://api.minecraftservices.com"
 
+/**
+ * 获取设备码响应（OAuth 2.0 设备授权流程）。
+ *
+ * 向微软 OAuth 端点发送表单请求，获取设备码与验证 URL，
+ * 用户需在浏览器中完成授权。
+ *
+ * Fetches the device code response (OAuth 2.0 Device Authorization
+ * Grant flow).
+ *
+ * Sends a form request to the Microsoft OAuth endpoint to obtain the
+ * device code and verification URL; the user must complete
+ * authorization in a browser.
+ */
 suspend fun fetchDeviceCodeResponse(context: CoroutineContext): DeviceCodeResponse = coroutineScope {
     withRetry {
         submitForm(
@@ -89,6 +120,27 @@ suspend fun fetchDeviceCodeResponse(context: CoroutineContext): DeviceCodeRespon
     }
 }
 
+/**
+ * 轮询获取令牌响应（OAuth 2.0 设备授权流程第二步）。
+ *
+ * 按设备码响应中的间隔轮询令牌端点，直到用户完成授权、
+ * 设备码过期或用户离开验证页面。支持 slow_down 降速、
+ * 连续失败重试与取消检测。
+ *
+ * Polls for the token response (second step of the OAuth 2.0 Device
+ * Authorization Grant flow).
+ *
+ * Polls the token endpoint at the interval specified in the device
+ * code response until the user completes authorization, the device
+ * code expires, or the user leaves the verification page. Supports
+ * slow_down throttling, consecutive-failure retries and cancellation
+ * detection.
+ *
+ * @param codeResponse 设备码响应
+ * @param context 协程上下文
+ * @param tokenUrl 令牌端点 URL
+ * @param checkCancelled 取消检测回调（返回 true 表示用户已离开）
+ */
 suspend fun getTokenResponse(
     codeResponse: DeviceCodeResponse,
     context: CoroutineContext,
@@ -186,12 +238,36 @@ suspend fun getTokenResponse(
     throw HttpRequestTimeoutException("Authentication timed out!", expireTime)
 }
 
+/**
+ * 从客户端请求异常中提取 OAuth 错误码。
+ *
+ * Extracts the OAuth error code from a client request exception.
+ */
 private suspend fun ClientRequestException.errorCode(): String? {
     return runCatching {
         response.safeBodyAsJson<JsonObject>()["error"]?.jsonPrimitive?.content
     }.getOrNull()
 }
 
+/**
+ * 执行完整的微软账号异步认证流程。
+ *
+ * 依次完成：刷新/获取访问令牌 → XBL 认证 → XSTS 认证 →
+ * Minecraft 认证 → 验证游戏所有权 → 创建账号对象。
+ *
+ * Executes the full asynchronous Microsoft account authentication flow.
+ *
+ * Steps: refresh/obtain access token → XBL authentication → XSTS
+ * authentication → Minecraft authentication → verify game ownership →
+ * create the account object.
+ *
+ * @param authType 认证类型（首次登录或令牌刷新）
+ * @param refreshToken 刷新令牌
+ * @param accessToken 访问令牌（首次登录时使用）
+ * @param context 协程上下文
+ * @param statusUpdate 状态更新回调
+ * @return 认证完成后创建的账号对象
+ */
 suspend fun microsoftAuthAsync(
     authType: AuthType,
     refreshToken: String,
@@ -216,6 +292,20 @@ suspend fun microsoftAuthAsync(
     return@coroutineScope createAccount(authResponse, newRefreshToken, xblToken.second, statusUpdate)
 }
 
+/**
+ * 验证访问令牌是否仍然有效。
+ *
+ * 通过请求玩家 Profile 来验证；401/403 或
+ * Minecraft Profile 异常表示令牌已失效。
+ *
+ * Validates whether the access token is still valid.
+ *
+ * Validates by requesting the player profile; 401/403 or a
+ * Minecraft profile exception indicates the token has expired.
+ *
+ * @param account 待验证的账号
+ * @return 令牌有效返回 true，否则返回 false
+ */
 suspend fun validateAccessToken(account: Account): Boolean = try {
     getPlayerProfile(MINECRAFT_SERVICES_URL, account.accessToken)
     true
@@ -228,6 +318,22 @@ suspend fun validateAccessToken(account: Account): Boolean = try {
     }
 }
 
+/**
+ * 使用刷新令牌换取新的访问令牌。
+ *
+ * 若服务端返回 invalid_grant 错误，则抛出凭据过期异常，
+ * 提示用户重新登录。
+ *
+ * Exchanges a refresh token for a new access token.
+ *
+ * If the server returns an invalid_grant error, a credentials
+ * expired exception is thrown, prompting the user to log in again.
+ *
+ * @param refreshToken 刷新令牌
+ * @param update 状态更新回调
+ * @param context 协程上下文
+ * @return 新的访问令牌与刷新令牌
+ */
 private suspend fun refreshAccessToken(
     refreshToken: String,
     update: (AsyncStatus) -> Unit,
@@ -258,6 +364,21 @@ private suspend fun refreshAccessToken(
     }
 }
 
+/**
+ * 使用微软访问令牌进行 Xbox Live（XBL）认证。
+ *
+ * 优先使用 "d=" 前缀的 RpsTicket 格式；若被拒绝（400），
+ * 则回退为不带前缀的原始令牌重试。
+ *
+ * Authenticates with Xbox Live (XBL) using the Microsoft access token.
+ *
+ * Prefers the "d="-prefixed RpsTicket format; if rejected (400),
+ * falls back to retrying with the raw token without the prefix.
+ *
+ * @param accessToken 微软访问令牌
+ * @param update 状态更新回调
+ * @return XBL 令牌与用户哈希（uhs）
+ */
 private suspend fun authenticateXBL(accessToken: String, update: (AsyncStatus) -> Unit): Pair<String, String> {
     update(AsyncStatus.GETTING_XBL_TOKEN)
 
@@ -299,6 +420,27 @@ private suspend fun authenticateXBL(accessToken: String, update: (AsyncStatus) -
     }
 }
 
+/**
+ * 使用 XBL 令牌进行 Xbox Secure Token Service（XSTS）认证。
+ *
+ * 将 XBL 令牌提交给 XSTS 服务，换取用于 Minecraft 服务的
+ * 安全令牌。根据 XErr 错误码映射为对应的 Xbox 登录异常
+ * （封禁、受限、未注册、区域封锁等）。
+ *
+ * Authenticates with the Xbox Secure Token Service (XSTS) using the
+ * XBL token.
+ *
+ * Submits the XBL token to the XSTS service to obtain a secure token
+ * for the Minecraft services. Maps XErr error codes to the
+ * corresponding Xbox login exceptions (banned, restricted,
+ * unregistered, region-blocked, etc.).
+ *
+ * @param xblToken XBL 令牌
+ * @param uhs 用户哈希
+ * @param update 状态更新回调
+ * @param context 协程上下文
+ * @return XSTS 认证结果（令牌与 uhs）
+ */
 private suspend fun authenticateXSTS(
     xblToken: String,
     uhs: String,
@@ -348,6 +490,24 @@ private suspend fun authenticateXSTS(
     }
 }
 
+/**
+ * 使用 XSTS 令牌进行 Minecraft 服务认证。
+ *
+ * 将 XSTS 令牌以 "XBL3.0" 格式提交给 Minecraft 服务，
+ * 换取 Minecraft 访问令牌。429 表示请求过于频繁，
+ * 403 表示 IP 被封锁。
+ *
+ * Authenticates with the Minecraft services using the XSTS token.
+ *
+ * Submits the XSTS token in "XBL3.0" format to the Minecraft
+ * services to obtain a Minecraft access token. 429 indicates
+ * too many requests; 403 indicates the IP is blocked.
+ *
+ * @param xstsResult XSTS 认证结果
+ * @param update 状态更新回调
+ * @param context 协程上下文
+ * @return Minecraft 认证响应
+ */
 private suspend fun authenticateMinecraft(
     xstsResult: XSTSAuthResult,
     update: (AsyncStatus) -> Unit,
@@ -373,6 +533,22 @@ private suspend fun authenticateMinecraft(
     }
 }
 
+/**
+ * 验证用户是否拥有 Minecraft 游戏的所有权。
+ *
+ * 请求 Minecraft 服务的权益（entitlements）接口，
+ * 若返回的 items 列表为空，则说明用户未购买游戏，
+ * 抛出 NotPurchasedMinecraftException。
+ *
+ * Verifies whether the user owns the Minecraft game.
+ *
+ * Requests the Minecraft services entitlements endpoint; if the
+ * returned items list is empty, the user has not purchased the
+ * game and a NotPurchasedMinecraftException is thrown.
+ *
+ * @param accessToken Minecraft 访问令牌
+ * @param update 状态更新回调
+ */
 private suspend fun verifyGameOwnership(accessToken: String, update: (AsyncStatus) -> Unit) {
     update(AsyncStatus.VERIFY_GAME_OWNERSHIP)
     withRetry {
@@ -385,6 +561,27 @@ private suspend fun verifyGameOwnership(accessToken: String, update: (AsyncStatu
     }
 }
 
+/**
+ * 根据认证响应创建（或更新）账号对象。
+ *
+ * 获取玩家 Profile，若本地已存在相同 profileId 的账号则复用，
+ * 否则创建新账号。填充用户名、访问令牌、刷新令牌、
+ * 皮肤模型等字段。
+ *
+ * Creates (or updates) the account object from the authentication
+ * response.
+ *
+ * Fetches the player profile; if an account with the same profileId
+ * already exists locally it is reused, otherwise a new account is
+ * created. Fills in the username, access token, refresh token,
+ * skin model and other fields.
+ *
+ * @param authResponse Minecraft 认证响应
+ * @param refreshToken 刷新令牌
+ * @param uhs 用户哈希
+ * @param statusUpdate 状态更新回调
+ * @return 创建或更新后的账号对象
+ */
 private suspend fun createAccount(
     authResponse: MinecraftAuthResponse,
     refreshToken: String,
