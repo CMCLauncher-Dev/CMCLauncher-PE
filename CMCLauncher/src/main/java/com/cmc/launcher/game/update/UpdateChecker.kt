@@ -9,6 +9,19 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 
+/**
+ * 一次 GitHub Release 的更新信息。
+ *
+ * Update information for a single GitHub release.
+ *
+ * @property version 语义化版本号（如 1.2.3）
+ * @property name 发布名称
+ * @property pageUrl 发布页面链接
+ * @property apkUrl APK 下载地址（可能为空）
+ * @property apkSize APK 文件大小（字节）
+ * @property prerelease 是否为预发布版本
+ * @property publishedAt 发布时间（Unix 毫秒时间戳）
+ */
 data class UpdateRelease(
     val version: String,
     val name: String,
@@ -19,13 +32,41 @@ data class UpdateRelease(
     val publishedAt: Long
 )
 
+/**
+ * 启动器更新检查器。
+ *
+ * 通过 GitHub Releases API 查询最新版本，并按更新渠道
+ * （稳定版 / 预发布）与版本偏好（Lite / 完整版）筛选出最佳候选。
+ *
+ * Launcher update checker.
+ *
+ * Queries the latest version via the GitHub Releases API and selects the
+ * best candidate based on the update channel (stable / prerelease) and
+ * version preference (Lite / full).
+ */
 object UpdateChecker {
 
+    // GitHub Releases API 地址（取最近 30 条）
+    // GitHub Releases API URL (fetches the latest 30 releases)
     private const val RELEASES_URL =
         "https://api.github.com/repos/CMCLauncher-Dev/CMCLauncher-PE/releases?per_page=30"
 
+    // 语义化版本号匹配正则（x.y.z）
+    // Semantic version (x.y.z) matching regex
     private val VERSION_PATTERN = Regex("""(?<!\d)(\d+)\.(\d+)\.(\d+)(?!\d)""")
 
+    /**
+     * 查询指定渠道下的最新可用版本。
+     *
+     * 在 IO 线程执行网络请求；[channel] 为 STABLE 时忽略预发布版本，
+     * [preferLite] 为 true 时优先选择 Lite 版 APK。
+     *
+     * Queries the latest available version for the given channel.
+     *
+     * Runs the network request on the IO dispatcher; prerelease versions
+     * are ignored when [channel] is STABLE, and the Lite APK is preferred
+     * when [preferLite] is true.
+     */
     suspend fun latest(channel: UpdateChannel, preferLite: Boolean): UpdateRelease? =
         withContext(Dispatchers.IO) {
             val connection = URL(RELEASES_URL).openConnection() as HttpURLConnection
@@ -53,11 +94,25 @@ object UpdateChecker {
             }
         }
 
+    /**
+     * 判断候选版本是否比已安装版本更新。
+     * 已安装版本为空时视为需要更新。
+     *
+     * Checks whether the candidate version is newer than the installed one.
+     * Returns true when the installed version is blank.
+     */
     fun isNewer(installed: String?, candidate: String): Boolean {
         if (installed.isNullOrBlank()) return true
         return compareVersions(candidate, installed) > 0
     }
 
+    /**
+     * 解析单条 Release JSON 为 [UpdateRelease]；
+     * 无法提取版本号或找不到 APK 资源时返回 null。
+     *
+     * Parses a single release JSON into [UpdateRelease];
+     * returns null when no version can be extracted or no APK asset is found.
+     */
     private fun parse(
         release: JSONObject,
         prerelease: Boolean,
@@ -79,6 +134,16 @@ object UpdateChecker {
         )
     }
 
+    /**
+     * 从资源列表中挑选 APK 资源。
+     * 区分 Lite 版与完整版，按 [preferLite] 偏好返回，
+     * 首选类型缺失时回退到另一类型。
+     *
+     * Picks an APK asset from the asset list.
+     * Distinguishes Lite from full builds and returns according to
+     * [preferLite], falling back to the other type when the preferred one
+     * is missing.
+     */
     private fun pickAsset(assets: JSONArray, preferLite: Boolean): JSONObject? {
         var lite: JSONObject? = null
         var full: JSONObject? = null
@@ -95,11 +160,25 @@ object UpdateChecker {
         return if (preferLite) lite ?: full else full ?: lite
     }
 
+    /**
+     * 从文本中提取语义化版本号（x.y.z），未匹配到返回 null。
+     *
+     * Extracts a semantic version (x.y.z) from the text; returns null when
+     * no match is found.
+     */
     private fun extractVersion(text: String): String? {
         val match = VERSION_PATTERN.find(text) ?: return null
         return match.value
     }
 
+    /**
+     * 返回版本后缀的优先级排名（用于同数字版本比较）：
+     * 正式版(4) > rc(3) > beta(2) > alpha(1) > 其他(0)。
+     *
+     * Returns the priority rank of a version suffix (used when the numeric
+     * parts are equal):
+     * release(4) > rc(3) > beta(2) > alpha(1) > other(0).
+     */
     private fun suffixRank(suffix: String): Int {
         if (suffix.isBlank()) return 4
         return when {
@@ -110,11 +189,27 @@ object UpdateChecker {
         }
     }
 
+    /**
+     * 将版本号拆分为数字段列表（忽略 '-' 之后的后缀部分）。
+     *
+     * Splits a version into a list of numeric parts (ignoring the suffix
+     * after '-').
+     */
     private fun numericParts(version: String): List<Int> =
         version.substringBefore('-')
             .split('.')
             .map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
 
+    /**
+     * 比较两个版本号：先逐段比较数字部分，
+     * 数字部分相同时再按后缀优先级比较。
+     * 返回值遵循 Comparator 约定（正数表示 left 更新）。
+     *
+     * Compares two versions: compares numeric parts segment by segment,
+     * then falls back to suffix priority when the numeric parts are equal.
+     * The return value follows the Comparator convention (positive means
+     * left is newer).
+     */
     private fun compareVersions(left: String, right: String): Int {
         val leftParts = numericParts(left)
         val rightParts = numericParts(right)

@@ -15,7 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +43,7 @@ import coil3.request.crossfade
 import com.cmc.launcher.R
 import com.cmc.launcher.game.download.addon.platform.Platform
 import com.cmc.launcher.game.download.addon.platform.PlatformClasses
+import com.cmc.launcher.game.download.addon.platform.mcim.mapMCIMMirrorUrls
 import com.cmc.launcher.game.download.modpack.platform.PackPlatform
 import com.cmc.launcher.ui.components.ShimmerBox
 import com.cmc.launcher.utils.logging.Logger
@@ -191,8 +194,16 @@ fun AddonIcon(
     val density = LocalDensity.current
     val pxSize = with(density) { size.roundToPx() }
 
-    val imageRequest = remember(iconUrl, pxSize) {
-        iconUrl?.takeIf { it.isNotBlank() }?.let {
+    // 使用和下载文件一致的镜像映射策略生成候选 URL 列表
+    val candidates = remember(iconUrl) {
+        iconUrl?.takeIf { it.isNotBlank() }?.let { it.mapMCIMMirrorUrls() }.orEmpty()
+    }
+    // 记录当前正在尝试的候选 URL 索引，失败后自动切换下一个
+    var currentIndex by remember(candidates) { mutableIntStateOf(0) }
+    val currentUrl = candidates.getOrNull(currentIndex).takeIf { !it.isNullOrBlank() }
+
+    val imageRequest = remember(currentUrl, pxSize) {
+        currentUrl?.let {
             ImageRequest.Builder(context)
                 .data(it)
                 .size(pxSize)
@@ -215,6 +226,14 @@ fun AddonIcon(
     )
 
     val state by painter.state.collectAsStateWithLifecycle()
+
+    // 当前候选加载失败时自动切换到下一个候选 URL
+    LaunchedEffect(state, currentIndex, candidates) {
+        if (state is AsyncImagePainter.State.Error && currentIndex < candidates.lastIndex) {
+            currentIndex++
+        }
+    }
+
     val sizeModifier = modifier.size(size)
 
     when (state) {
