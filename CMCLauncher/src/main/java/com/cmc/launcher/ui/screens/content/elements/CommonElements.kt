@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -403,6 +404,19 @@ private fun TaskFlowListColumn(
             text = title,
             style = MaterialTheme.typography.titleMedium
         )
+        var elapsedSeconds by remember { mutableStateOf(0L) }
+        LaunchedEffect(tasks.size) {
+            elapsedSeconds = 0L
+            while (true) {
+                kotlinx.coroutines.delay(1000)
+                elapsedSeconds += 1
+            }
+        }
+        Text(
+            text = stringResource(R.string.pe_launch_elapsed, elapsedSeconds / 60, elapsedSeconds % 60),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         val scrollState = rememberLazyListState()
         LazyColumn(
@@ -476,7 +490,7 @@ private fun InstallingTaskItem(
                         )
                     }
                 }
-                if (taskProgress < 0) {
+                if (taskProgress <= 0f) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

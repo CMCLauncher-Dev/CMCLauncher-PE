@@ -321,4 +321,5 @@
     <string name="pe_update_no_apk">This release has no APK asset.</string>
     <string name="pe_update_file_empty">The downloaded file is empty.</string>
     <string name="pe_update_save_failed">Unable to save to Downloads</string>
+    <string name="pe_launch_elapsed">Elapsed %1$02d:%2$02d</string>
 </resources>
