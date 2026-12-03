@@ -34,12 +34,13 @@ import com.cmc.launcher.ui.screens.content.transfer.SendInstanceDialog
 import com.cmc.launcher.ui.screens.navigateTo
 import com.cmc.launcher.ui.theme.contentMaxWidth
 import com.cmc.launcher.ui.theme.Space
+import com.cmc.launcher.viewmodel.EventViewModel
 import com.cmc.launcher.viewmodel.ScreenBackStackViewModel
 
 private enum class TransferPage { Role, Send, Receive }
 
 @Composable
-fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel) {
+fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel, eventViewModel: EventViewModel) {
     val main = backStackViewModel.mainScreen
     var transfer by rememberSaveable { mutableStateOf<TransferPage?>(null) }
     var doNotPress by rememberSaveable { mutableStateOf<DoNotPressStage?>(null) }
@@ -53,6 +54,29 @@ fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel) {
                     .verticalScroll(rememberScrollState())
                     .padding(Space.screenH)
             ) {
+                val importModpack = androidx.activity.compose.rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+                ) { uri ->
+                    if (uri != null) {
+                        eventViewModel.sendEvent(EventViewModel.Event.ImportModpack(uri))
+                    }
+                }
+                CmcListAction(
+                    title = stringResource(R.string.pe_import_modpack_title),
+                    iconRes = R.drawable.ic_upload,
+                    summary = stringResource(R.string.pe_import_modpack_detail),
+                    endIconRes = R.drawable.ic_arrow_right_rounded,
+                    onClick = {
+                        importModpack.launch(
+                            arrayOf(
+                                "application/zip",
+                                "application/x-zip-compressed",
+                                "application/octet-stream",
+                                "application/java-archive"
+                            )
+                        )
+                    }
+                )
                 CmcListAction(
                     title = stringResource(R.string.terracotta_terracotta),
                     iconRes = R.drawable.ic_group_filled,

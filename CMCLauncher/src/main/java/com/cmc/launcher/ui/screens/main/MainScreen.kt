@@ -501,7 +501,7 @@ private fun NavigationUI(
                     )
                 }
                 entry<NormalNavKey.Toolbox> {
-                    ToolboxScreen(screenBackStackModel)
+                    ToolboxScreen(screenBackStackModel, eventViewModel)
                 }
                 entry<NormalNavKey.SeedMap> { key ->
                     SeedMapScreen(

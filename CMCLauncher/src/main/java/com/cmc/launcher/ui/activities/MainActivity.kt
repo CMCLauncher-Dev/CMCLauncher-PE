@@ -188,6 +188,15 @@ class MainActivity : BaseAppCompatActivity() {
                     is EventViewModel.Event.ImportControls -> {
                         importControlFiles(event.uris)
                     }
+                    is EventViewModel.Event.ImportModpack -> {
+                        lifecycleScope.launch { keepScreen(true) }
+                        modpackImportViewModel.import(
+                            context = this@MainActivity,
+                            uri = event.uri,
+                            onStart = { lifecycleScope.launch { keepScreen(true) } },
+                            onStop = { lifecycleScope.launch { keepScreen(false) } }
+                        )
+                    }
                     is EventViewModel.Event.DownloadPlugins -> {
                         showDownloadPlugins(event.link)
                     }
