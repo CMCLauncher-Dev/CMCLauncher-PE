@@ -321,4 +321,5 @@
     <string name="pe_update_no_apk">這個版本沒有提供 APK 檔案。</string>
     <string name="pe_update_file_empty">下載到的檔案是空的。</string>
     <string name="pe_update_save_failed">無法儲存到下載目錄</string>
+    <string name="pe_launch_elapsed">已用時 %1$02d:%2$02d</string>
 </resources>
