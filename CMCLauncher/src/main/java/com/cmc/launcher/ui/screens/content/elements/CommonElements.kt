@@ -39,7 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -404,16 +404,19 @@ private fun TaskFlowListColumn(
             text = title,
             style = MaterialTheme.typography.titleMedium
         )
-        var elapsedSeconds by remember { mutableStateOf(0L) }
-        LaunchedEffect(tasks.size) {
-            elapsedSeconds = 0L
+        var elapsedSeconds by remember { mutableLongStateOf(0L) }
+        LaunchedEffect(Unit) {
             while (true) {
-                kotlinx.coroutines.delay(1000)
+                delay(1000)
                 elapsedSeconds += 1
             }
         }
         Text(
-            text = stringResource(R.string.pe_launch_elapsed, elapsedSeconds / 60, elapsedSeconds % 60),
+            text = stringResource(
+                R.string.pe_launch_elapsed,
+                (elapsedSeconds / 60).toInt(),
+                (elapsedSeconds % 60).toInt()
+            ),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

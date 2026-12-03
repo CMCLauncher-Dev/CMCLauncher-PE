@@ -1,5 +1,6 @@
 package com.cmc.launcher.ui.screens.content.settings
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -18,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,7 +36,6 @@ import com.cmc.launcher.ui.theme.Space
 import com.cmc.launcher.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -57,64 +58,62 @@ internal fun UpdateDownloadDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var state by remember { mutableStateOf<UpdateState>(UpdateState.Downloading) }
-    var downloaded by remember { mutableLongStateOf(0L) }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var savedPath by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var state by remember(release.tag) { mutableStateOf<UpdateState>(UpdateState.Downloading) }
+    var downloaded by remember(release.tag) { mutableLongStateOf(0L) }
+    var savedPath by remember(release.tag) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(release.tag) {
-        val url = release.apkUrl ?: run {
+        val url = release.apkUrl
+        if (url == null) {
             state = UpdateState.Failed(context.getString(R.string.pe_update_no_apk))
             return@LaunchedEffect
         }
-        job = scope.launch {
-            val dir = File(PathManager.DIR_FILES_EXTERNAL, "update").apply { mkdirs() }
-            val target = File(dir, "CMCLauncher-${release.tag}.apk")
-            try {
-                withContext(Dispatchers.IO) {
-                    DownloadEngine.download(
-                        request = DownloadRequest(listOf(url), target),
-                        sizeCallback = { delta -> downloaded += delta }
-                    )
-                }
-                if (target.length() <= 0L) {
-                    state = UpdateState.Failed(context.getString(R.string.pe_update_file_empty))
-                } else {
-                    Logger.info(TAG, "Update downloaded: ${target.absolutePath} (${target.length()} bytes)")
-                    state = UpdateState.Done(target)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Throwable) {
-                Logger.warning(TAG, "Update download failed", error)
-                state = UpdateState.Failed(error.message ?: error.javaClass.simpleName)
+        val directory = File(PathManager.DIR_FILES_EXTERNAL, "update")
+        val target = File(directory, "CMCLauncher-${release.tag}.apk")
+        try {
+            withContext(Dispatchers.IO) {
+                directory.mkdirs()
+                DownloadEngine.download(
+                    request = DownloadRequest(listOf(url), target),
+                    sizeCallback = { delta -> downloaded += delta }
+                )
             }
+            if (target.length() <= 0L) {
+                state = UpdateState.Failed(context.getString(R.string.pe_update_file_empty))
+            } else {
+                Logger.info(TAG, "Update downloaded to ${target.absolutePath} (${target.length()} bytes)")
+                state = UpdateState.Done(target)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Logger.warning(TAG, "Update download failed", error)
+            state = UpdateState.Failed(error.message ?: error.javaClass.simpleName)
         }
-    }
-
-    val cancel: () -> Unit = {
-        job?.cancel()
-        onDismiss()
     }
 
     DialogFrame(
         title = stringResource(R.string.pe_update_dialog_title, release.tag),
-        onDismiss = cancel,
+        onDismiss = onDismiss,
         actions = {
             when (val current = state) {
-                is UpdateState.Downloading -> TextButton(onClick = cancel) {
-                    Text(stringResource(R.string.generic_cancel))
+                is UpdateState.Downloading -> {
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.generic_cancel))
+                    }
                 }
                 is UpdateState.Done -> {
-                    TextButton(onClick = {
-                        scope.launch {
-                            val copied = withContext(Dispatchers.IO) {
-                                copyToDownloads(context, current.file)
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                val copied = withContext(Dispatchers.IO) {
+                                    copyToDownloads(context, current.file)
+                                }
+                                savedPath = copied ?: context.getString(R.string.pe_update_save_failed)
                             }
-                            savedPath = copied ?: context.getString(R.string.pe_update_save_failed)
                         }
-                    }) {
+                    ) {
                         Text(stringResource(R.string.pe_update_save_to_download))
                     }
                     TextButton(onClick = { installApk(context, current.file) }) {
@@ -130,21 +129,24 @@ internal fun UpdateDownloadDialog(
         }
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm),
             verticalArrangement = Arrangement.spacedBy(Space.sm)
         ) {
             when (val current = state) {
                 is UpdateState.Downloading -> {
                     StaticProgressIndicator()
                     Text(
-                        text = if (release.apkSize > 0) {
+                        text = if (release.apkSize > 0L) {
                             stringResource(
                                 R.string.pe_update_progress,
                                 formatMegabytes(downloaded),
                                 formatMegabytes(release.apkSize)
                             )
                         } else {
-                            stringResource(R.string.pe_update_progress_unknown, formatMegabytes(downloaded))
+                            stringResource(
+                                R.string.pe_update_progress_unknown,
+                                formatMegabytes(downloaded)
+                            )
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -206,26 +208,33 @@ private fun installApk(context: Context, file: File) {
     }
 }
 
-private fun copyToDownloads(context: Context, source: File): String? = runCatching {
-    val name = source.name
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        val values = android.content.ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+private fun copyToDownloads(context: Context, source: File): String? {
+    return runCatching {
+        val name = source.name
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, name)
+                put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            }
+            val uri = context.contentResolver
+                .insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: error("Unable to create a file in Downloads")
+            val output = context.contentResolver.openOutputStream(uri)
+                ?: error("Unable to open the target file")
+            output.use { stream ->
+                source.inputStream().use { input -> input.copyTo(stream) }
+            }
+            "${Environment.DIRECTORY_DOWNLOADS}/$name"
+        } else {
+            val target = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                name
+            )
+            source.copyTo(target, overwrite = true)
+            target.absolutePath
         }
-        val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: error("Unable to create a file in Downloads")
-        context.contentResolver.openOutputStream(uri)?.use { output ->
-            source.inputStream().use { input -> input.copyTo(output) }
-        } ?: error("Unable to open the target file")
-        "${Environment.DIRECTORY_DOWNLOADS}/$name"
-    } else {
-        val target = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            name
-        )
-        source.copyTo(target, overwrite = true)
-        target.absolutePath
-    }
-}.onFailure { Logger.warning(TAG, "Unable to copy the update to Downloads", it) }.getOrNull()
+    }.onFailure {
+        Logger.warning(TAG, "Unable to copy the update to Downloads", it)
+    }.getOrNull()
+}

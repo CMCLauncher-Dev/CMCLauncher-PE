@@ -1,5 +1,7 @@
 package com.cmc.launcher.ui.screens.content
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +47,13 @@ fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel, eventViewModel: 
     var transfer by rememberSaveable { mutableStateOf<TransferPage?>(null) }
     var doNotPress by rememberSaveable { mutableStateOf<DoNotPressStage?>(null) }
     var backup by rememberSaveable { mutableStateOf<BackupPage?>(null) }
+    val importModpack = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            eventViewModel.sendEvent(EventViewModel.Event.ImportModpack(uri))
+        }
+    }
     BaseScreen(screenKey = NormalNavKey.Toolbox, currentKey = main.currentKey) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             CmcPanel(
@@ -54,13 +63,6 @@ fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel, eventViewModel: 
                     .verticalScroll(rememberScrollState())
                     .padding(Space.screenH)
             ) {
-                val importModpack = androidx.activity.compose.rememberLauncherForActivityResult(
-                    androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
-                ) { uri ->
-                    if (uri != null) {
-                        eventViewModel.sendEvent(EventViewModel.Event.ImportModpack(uri))
-                    }
-                }
                 CmcListAction(
                     title = stringResource(R.string.pe_import_modpack_title),
                     iconRes = R.drawable.ic_upload,

@@ -189,7 +189,6 @@ class MainActivity : BaseAppCompatActivity() {
                         importControlFiles(event.uris)
                     }
                     is EventViewModel.Event.ImportModpack -> {
-                        lifecycleScope.launch { keepScreen(true) }
                         modpackImportViewModel.import(
                             context = this@MainActivity,
                             uri = event.uri,
