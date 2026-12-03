@@ -59,18 +59,20 @@ internal fun UpdateDownloadDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var state by remember(release.tag) { mutableStateOf<UpdateState>(UpdateState.Downloading) }
-    var downloaded by remember(release.tag) { mutableLongStateOf(0L) }
-    var savedPath by remember(release.tag) { mutableStateOf<String?>(null) }
+    var state by remember(release.version) { mutableStateOf<UpdateState>(UpdateState.Downloading) }
+    var downloaded by remember(release.version) { mutableLongStateOf(0L) }
+    var savedPath by remember(release.version) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(release.tag) {
+    LaunchedEffect(release.version) {
         val url = release.apkUrl
         if (url == null) {
             state = UpdateState.Failed(context.getString(R.string.pe_update_no_apk))
             return@LaunchedEffect
         }
+        val fileName = url.substringAfterLast('/').substringBefore('?')
+            .ifBlank { "CMCLauncher-${release.version}.apk" }
         val directory = File(PathManager.DIR_FILES_EXTERNAL, "update")
-        val target = File(directory, "CMCLauncher-${release.tag}.apk")
+        val target = File(directory, fileName)
         try {
             withContext(Dispatchers.IO) {
                 directory.mkdirs()
@@ -94,7 +96,7 @@ internal fun UpdateDownloadDialog(
     }
 
     DialogFrame(
-        title = stringResource(R.string.pe_update_dialog_title, release.tag),
+        title = stringResource(R.string.pe_update_dialog_title, release.version),
         onDismiss = onDismiss,
         actions = {
             when (val current = state) {

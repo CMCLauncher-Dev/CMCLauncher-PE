@@ -94,6 +94,13 @@ fun ToolboxScreen(backStackViewModel: ScreenBackStackViewModel, eventViewModel: 
                     onClick = { main.navigateTo(NormalNavKey.SeedMap) }
                 )
                 CmcListAction(
+                    title = stringResource(R.string.pe_settings_global_version),
+                    iconRes = R.drawable.ic_extension_outlined,
+                    summary = stringResource(R.string.pe_settings_global_version_detail),
+                    endIconRes = R.drawable.ic_arrow_right_rounded,
+                    onClick = { main.navigateTo(NormalNavKey.GlobalVersion) }
+                )
+                CmcListAction(
                     title = stringResource(R.string.pe_transfer_tool),
                     iconRes = R.drawable.ic_package_2_outlined,
                     summary = stringResource(R.string.pe_transfer_tool_detail),
