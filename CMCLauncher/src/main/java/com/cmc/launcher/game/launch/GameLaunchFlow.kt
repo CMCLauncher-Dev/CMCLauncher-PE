@@ -18,6 +18,8 @@ import com.cmc.launcher.game.account.refreshMicrosoft
 import com.cmc.launcher.game.download.game.GameLibDownloader
 import com.cmc.launcher.game.renderer.detectFpeEmulatorMods
 import com.cmc.launcher.game.support.lwjgl3ify.patchLwjgl3ifyIfNeeded
+import com.cmc.launcher.path.PathManager
+import java.io.File
 import com.cmc.launcher.game.version.download.BaseMinecraftDownloader
 import com.cmc.launcher.game.version.download.DownloadMode
 import com.cmc.launcher.game.version.download.MinecraftDownloader
