@@ -69,7 +69,7 @@ object MissingDependencyInstaller {
             platformClasses = PlatformClasses.MOD,
             onSuccess = { result ->
                 val page = result.getAddonPage(PlatformClasses.MOD)
-                projectId = page.data.firstOrNull()?.first?.id?.toString()
+                projectId = page.data.firstOrNull()?.first?.platformId()
             },
             onError = { error ->
                 Logger.warning(TAG, "Search failed for $dependency: ${error.message}")
