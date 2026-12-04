@@ -92,8 +92,8 @@ object ModVersionRange {
     }
 
     fun compare(left: String, right: String): Int {
-        val a = numbers(left)
-        val b = numbers(right)
+        val a = numbers(pickVersion(left))
+        val b = numbers(pickVersion(right))
         val size = maxOf(a.size, b.size)
         for (index in 0 until size) {
             val x = a.getOrElse(index) { 0 }
@@ -101,6 +101,13 @@ object ModVersionRange {
             if (x != y) return x.compareTo(y)
         }
         return 0
+    }
+
+    private fun pickVersion(raw: String): String {
+        val value = raw.trim().removePrefix("v")
+        if (!value.contains('-')) return value
+        val tail = value.substringAfterLast('-').trim()
+        return if (tail.firstOrNull()?.isDigit() == true) tail else value
     }
 
     private fun numbers(version: String): List<Int> {
