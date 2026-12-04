@@ -347,4 +347,6 @@
     <string name="pe_plugins_store_empty">No plugins on this store yet</string>
     <string name="pe_plugins_install_done">Plugin installed</string>
     <string name="pe_plugins_install_failed">Install failed</string>
+    <string name="pe_update_cancelled">Download cancelled</string>
+    <string name="pe_update_busy">A download is already running</string>
 </resources>

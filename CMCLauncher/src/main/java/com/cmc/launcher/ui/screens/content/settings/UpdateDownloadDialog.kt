@@ -2,6 +2,7 @@ package com.cmc.launcher.ui.screens.content.settings
 
 import android.content.ContentValues
 import android.content.Context
+import android.widget.Toast
 import android.content.Intent
 import android.os.Build
 import android.os.Environment
@@ -98,10 +99,20 @@ internal fun UpdateDownloadDialog(
     DialogFrame(
         title = stringResource(R.string.pe_update_dialog_title, release.version),
         onDismiss = onDismiss,
+        dismissible = state !is UpdateState.Downloading,
         actions = {
             when (val current = state) {
                 is UpdateState.Downloading -> {
-                    TextButton(onClick = onDismiss) {
+                    TextButton(
+                        onClick = {
+                            Toast.makeText(
+                                context,
+                                R.string.pe_update_cancelled,
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            onDismiss()
+                        }
+                    ) {
                         Text(stringResource(R.string.generic_cancel))
                     }
                 }

@@ -27,11 +27,16 @@ internal fun DialogFrame(
     title: String,
     onDismiss: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
+    dismissible: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(decorFitsSystemWindows = true)
+        properties = DialogProperties(
+            decorFitsSystemWindows = true,
+            dismissOnClickOutside = dismissible,
+            dismissOnBackPress = dismissible
+        )
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().heightIn(max = rememberDialogMaxHeight()),
