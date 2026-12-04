@@ -99,6 +99,7 @@ jobs:
           retention-days: 10
           if-no-files-found: error
       - name: Release APK
+        if: ${{ !(contains(env.LAUNCHER_VERSION, 'alpha') || contains(env.LAUNCHER_VERSION, 'beta') || contains(env.LAUNCHER_VERSION, 'rc')) }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -111,6 +112,7 @@ jobs:
         with:
           tag_name: v${{ env.LAUNCHER_VERSION }}
           fail_on_unmatched_files: true
+          prerelease: ${{ contains(env.LAUNCHER_VERSION, 'alpha') || contains(env.LAUNCHER_VERSION, 'beta') || contains(env.LAUNCHER_VERSION, 'rc') }}
           name: CMCLauncher ${{ env.LAUNCHER_VERSION }}
           files: CMCLauncher/build/outputs/apk/*/release/*.apk
 
