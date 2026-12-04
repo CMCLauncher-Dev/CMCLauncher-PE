@@ -64,6 +64,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
         onError: (ErrorViewModel.ThrowableMessage) -> Unit,
     ) {
         LaunchTiming.start()
+        GameLogTimingWatcher.reset()
         if (taskExecutor.isRunning()) {
 
             isRunning()
@@ -201,6 +202,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 title = androidText(R.string.main_launch_game)
             ) { _ ->
                 LaunchTiming.mark("jvm_spawn")
+                GameLogTimingWatcher.start()
                 launchManifest?.let { manifest ->
                     version.launchManifest = GSON.toJson(
                         VersionInfoParser(version)
