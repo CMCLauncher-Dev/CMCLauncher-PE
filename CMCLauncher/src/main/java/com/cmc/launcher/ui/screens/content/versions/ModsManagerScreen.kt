@@ -276,7 +276,11 @@ fun ModsManagerScreen(
                             SimpleAlertDialog(
                                 title = stringResource(R.string.mods_dependency_check),
                                 text = {
-                                    Column {
+                                    Column(
+                                        modifier = Modifier
+                                            .heightIn(max = 320.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    ) {
                                         if (issues.isEmpty()) {
                                             Text(stringResource(R.string.mods_dependency_check_empty))
                                         } else {
