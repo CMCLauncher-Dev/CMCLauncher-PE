@@ -66,6 +66,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cmc.launcher.utils.logging.Logger
+import com.cmc.launcher.game.version.mod.MissingDependencyInstaller
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -272,6 +276,8 @@ fun ModsManagerScreen(
                     LoadingState.None -> {
                         var modsOperation by remember { mutableStateOf<ModsOperation>(ModsOperation.None) }
                         var dependencyIssues by remember { mutableStateOf<List<ModIssue>?>(null) }
+                        val clipboard = LocalClipboardManager.current
+                        val context = LocalContext.current
                         dependencyIssues?.let { issues ->
                             SimpleAlertDialog(
                                 title = stringResource(R.string.mods_dependency_check),
@@ -284,6 +290,14 @@ fun ModsManagerScreen(
                                         if (issues.isEmpty()) {
                                             Text(stringResource(R.string.mods_dependency_check_empty))
                                         } else {
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.mods_dependency_count,
+                                                    issues.size
+                                                ),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                             issues.forEach { issue ->
                                                 Text(
                                                     text = when (issue.type) {
@@ -315,7 +329,57 @@ fun ModsManagerScreen(
                                         }
                                     }
                                 },
-                                onDismiss = { dependencyIssues = null }
+                                confirmText = stringResource(R.string.mods_dependency_download),
+                                onConfirm = {
+                                    val targets = issues.filter {
+                                        it.type == ModIssueType.MISSING_DEPENDENCY
+                                    }
+                                    dependencyIssues = null
+                                    if (targets.isNotEmpty()) {
+                                        viewModel.doInScope {
+                                            withContext(Dispatchers.IO) {
+                                                MissingDependencyInstaller.install(
+                                                    version = version,
+                                                    issues = targets,
+                                                    onStatus = { name ->
+                                                        modsOperation = ModsOperation.Progress
+                                                        Logger.info("ModsManager", "Installing dependency $name")
+                                                    },
+                                                    onFinished = { count, failed ->
+                                                        Logger.info(
+                                                            TAG,
+                                                            "Installed $count dependencies, ${failed.size} failed"
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                            modsOperation = ModsOperation.None
+                                            viewModel.refresh(context)
+                                        }
+                                    }
+                                },
+                                dismissText = stringResource(R.string.mods_dependency_copy),
+                                onDismiss = {
+                                    val summary = issues.joinToString("\n") { issue ->
+                                        when (issue.type) {
+                                            ModIssueType.MISSING_DEPENDENCY ->
+                                                "${issue.detail} <- ${issue.modName}"
+                                            ModIssueType.VERSION_MISMATCH ->
+                                                "${issue.detail} ${issue.versions}"
+                                            ModIssueType.DUPLICATE_ID ->
+                                                "${issue.detail} x${issue.modName}"
+                                            ModIssueType.LOADER_MISMATCH ->
+                                                "${issue.modName} ${issue.detail}"
+                                        }
+                                    }
+                                    clipboard.setText(AnnotatedString(summary))
+                                    Toast.makeText(
+                                        context,
+                                        R.string.mods_dependency_copied,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    dependencyIssues = null
+                                }
                             )
                         }
 

@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -413,19 +414,43 @@ private fun ChoseGameVersionLayout(
             state = listState
         ) {
             items(versions) { version ->
-                SelectVersionListItem(
-                    modifier = Modifier.fillMaxWidth(),
+                DependencyVersionRow(
                     version = version,
                     checked = selectedVersions.contains(version),
-                    onChose = {
-                        onVersionSelected(version)
-                    },
-                    onCancel = {
-                        onVersionUnSelected(version)
+                    onToggle = {
+                        if (selectedVersions.contains(version)) {
+                            onVersionUnSelected(version)
+                        } else {
+                            onVersionSelected(version)
+                        }
                     }
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun DependencyVersionRow(
+    version: Version,
+    checked: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onToggle() }
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = { onToggle() })
+        Text(
+            modifier = Modifier.weight(1f),
+            text = version.getVersionName(),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

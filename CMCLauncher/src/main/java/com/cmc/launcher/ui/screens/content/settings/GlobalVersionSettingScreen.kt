@@ -10,6 +10,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import java.io.File
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import com.cmc.launcher.path.PathManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.TextButton
+import androidx.activity.result.contract.ActivityResultContracts
+import android.widget.Toast
+import android.provider.OpenableColumns
+import android.net.Uri
+import android.content.Context
 import androidx.compose.ui.res.stringResource
 import com.cmc.launcher.R
 import com.cmc.launcher.game.version.installed.GraphicsApi
@@ -154,6 +167,42 @@ fun GlobalVersionSettingScreen(
                     caption = stringResource(R.string.pe_gv_custom_renderer_caption)
                 )
                 CmcPanel {
+                    val context = LocalContext.current
+                    val scope = rememberCoroutineScope()
+                    val glPicker = rememberLauncherForActivityResult(
+                        ActivityResultContracts.OpenDocument()
+                    ) { uri: Uri? ->
+                        if (uri == null) return@rememberLauncherForActivityResult
+                        scope.launch {
+                            val path = withContext(Dispatchers.IO) { copyRendererLibrary(context, uri) }
+                            if (path != null) {
+                                AllSettings.customRendererGl.save(path)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    R.string.pe_gv_pick_failed,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                    val eglPicker = rememberLauncherForActivityResult(
+                        ActivityResultContracts.OpenDocument()
+                    ) { uri: Uri? ->
+                        if (uri == null) return@rememberLauncherForActivityResult
+                        scope.launch {
+                            val path = withContext(Dispatchers.IO) { copyRendererLibrary(context, uri) }
+                            if (path != null) {
+                                AllSettings.customRendererEgl.save(path)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    R.string.pe_gv_pick_failed,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
                     FieldLabel(stringResource(R.string.pe_gv_cr_name))
                     CmcTextField(
                         value = AllSettings.customRendererName.state,
@@ -166,12 +215,18 @@ fun GlobalVersionSettingScreen(
                         onValueChange = { AllSettings.customRendererGl.save(it) },
                         placeholder = "/data/local/tmp/libGL.so"
                     )
+                    TextButton(onClick = { glPicker.launch(arrayOf("*/*")) }) {
+                        Text(stringResource(R.string.pe_gv_pick_gl))
+                    }
                     FieldLabel(stringResource(R.string.pe_gv_cr_egl))
                     CmcTextField(
                         value = AllSettings.customRendererEgl.state,
                         onValueChange = { AllSettings.customRendererEgl.save(it) },
                         placeholder = "/data/local/tmp/libEGL.so"
                     )
+                    TextButton(onClick = { eglPicker.launch(arrayOf("*/*")) }) {
+                        Text(stringResource(R.string.pe_gv_pick_egl))
+                    }
                     FieldLabel(stringResource(R.string.pe_gv_cr_driver))
                     CmcTextField(
                         value = AllSettings.customRendererDriver.state,
@@ -200,4 +255,24 @@ private fun FieldLabel(text: String) {
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+}
+private fun copyRendererLibrary(context: Context, uri: Uri): String? {
+    return runCatching {
+        val dir = File(PathManager.DIR_FILES_EXTERNAL, "custom_renderer")
+        if (!dir.isDirectory && !dir.mkdirs()) error("Unable to create the renderer directory")
+        val name = queryDisplayName(context, uri) ?: "lib-${System.currentTimeMillis()}.so"
+        val target = File(dir, name)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("Unable to read the selected file")
+        target.absolutePath
+    }.getOrNull()
+}
+
+private fun queryDisplayName(context: Context, uri: Uri): String? {
+    return runCatching {
+        context.contentResolver
+            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    }.getOrNull()
 }
