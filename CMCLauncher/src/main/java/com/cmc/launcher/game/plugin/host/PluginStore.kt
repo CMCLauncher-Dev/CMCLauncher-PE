@@ -13,25 +13,45 @@ private const val TAG = "PluginStore"
 private const val PREFS = "plugin_store"
 private const val KEY_URL = "store_url"
 
+/**
+ * A plugin entry advertised by the remote plugin store.
+ *
+ * 远程插件商店中列出的插件条目。
+ */
 data class StorePlugin(
+    /** Unique slug used in store API paths. 商店 API 路径中使用的唯一标识。 */
     val slug: String,
+    /** Display name. 显示名称。 */
     val name: String,
+    /** Short summary. 简短摘要。 */
     val summary: String,
+    /** Author. 作者。 */
     val author: String,
+    /** Human-readable version. 人类可读的版本号。 */
     val versionName: String,
+    /** Numeric version code. 数字版本号。 */
     val versionCode: Int,
+    /** File size in bytes. 文件大小（字节）。 */
     val fileSize: Long,
+    /** Download count. 下载次数。 */
     val downloadCount: Int
 )
 
+/**
+ * Client for a user-configured remote plugin store (list / download / install).
+ *
+ * 面向用户配置的远程插件商店的客户端（列表 / 下载 / 安装）。
+ */
 object PluginStore {
 
+    /** Currently configured store base URL. 当前配置的商店基础地址。 */
     fun url(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_URL, "")
             .orEmpty()
             .trim()
 
+    /** Persists the store base URL. 保存商店基础地址。 */
     fun setUrl(context: Context, value: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
@@ -39,8 +59,14 @@ object PluginStore {
             .apply()
     }
 
+    /** Strips a trailing slash from the base URL. 去除基础地址末尾的斜杠。 */
     private fun normalize(base: String): String = base.trimEnd('/')
 
+    /**
+     * Fetches the plugin list from `<base>/api/plugins`.
+     *
+     * 从 `<base>/api/plugins` 获取插件列表。
+     */
     suspend fun list(context: Context): Result<List<StorePlugin>> = withContext(Dispatchers.IO) {
         val base = url(context)
         if (base.isBlank()) return@withContext Result.failure(IllegalStateException("请先填写商店地址"))
@@ -82,6 +108,11 @@ object PluginStore {
         }
     }
 
+    /**
+     * Downloads a plugin archive to the cache dir, reporting progress.
+     *
+     * 将插件压缩包下载到缓存目录，并报告进度。
+     */
     suspend fun download(
         context: Context,
         slug: String,
@@ -121,6 +152,11 @@ object PluginStore {
         }
     }
 
+    /**
+     * Downloads and installs a store plugin, then deletes the archive.
+     *
+     * 下载并安装商店插件，随后删除压缩包。
+     */
     suspend fun install(context: Context, slug: String): Result<PluginManifest> {
         val archive = download(context, slug).getOrElse { return Result.failure(it) }
         val result = PluginHost.install(context, archive)
