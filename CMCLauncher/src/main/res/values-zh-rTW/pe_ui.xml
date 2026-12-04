@@ -349,4 +349,16 @@
     <string name="pe_plugins_install_failed">安裝失敗</string>
     <string name="pe_update_cancelled">已取消下載</string>
     <string name="pe_update_busy">正在下載中，請稍後</string>
+    <string name="pe_gv_launch_section">啟動參數</string>
+    <string name="pe_gv_launch_caption">留空則自動選擇</string>
+    <string name="pe_gv_renderer">渲染器</string>
+    <string name="pe_gv_java">Java 執行環境</string>
+    <string name="pe_gv_jvm">JVM 參數</string>
+    <string name="pe_gv_ram">記憶體分配（MB）</string>
+    <string name="pe_gv_auto">留空為自動</string>
+    <string name="pe_gv_api">圖形 API</string>
+    <string name="pe_gv_api_caption">所有跟隨全域的版本共用</string>
+    <string name="pe_gv_api_default">預設</string>
+    <string name="pe_gv_api_opengl">OpenGL</string>
+    <string name="pe_gv_api_vulkan">Vulkan</string>
 </resources>
