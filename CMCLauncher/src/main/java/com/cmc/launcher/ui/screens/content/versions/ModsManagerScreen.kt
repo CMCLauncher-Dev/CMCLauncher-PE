@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import com.cmc.launcher.ui.components.StaticBusyIndicator
@@ -347,7 +348,7 @@ fun ModsManagerScreen(
                                                     },
                                                     onFinished = { count, failed ->
                                                         Logger.info(
-                                                            TAG,
+                                                            "ModsManager",
                                                             "Installed $count dependencies, ${failed.size} failed"
                                                         )
                                                     }
@@ -359,7 +360,7 @@ fun ModsManagerScreen(
                                     }
                                 },
                                 dismissText = stringResource(R.string.mods_dependency_copy),
-                                onDismiss = {
+                                onCancel = {
                                     val summary = issues.joinToString("\n") { issue ->
                                         when (issue.type) {
                                             ModIssueType.MISSING_DEPENDENCY ->
@@ -379,7 +380,8 @@ fun ModsManagerScreen(
                                         Toast.LENGTH_SHORT
                                     ).show()
                                     dependencyIssues = null
-                                }
+                                },
+                                onDismissRequest = { dependencyIssues = null }
                             )
                         }
 
