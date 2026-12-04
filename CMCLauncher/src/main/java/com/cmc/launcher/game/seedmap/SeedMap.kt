@@ -4,16 +4,31 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
+/**
+ * World dimension supported by the seed map.
+ *
+ * 种子地图支持的世界维度。
+ */
 enum class SeedMapDimension(val native: Int, val key: String) {
+    /** Overworld. 主世界。 */
     OVERWORLD(0, "overworld"),
+    /** Nether. 下界。 */
     NETHER(-1, "the_nether"),
+    /** The End. 末地。 */
     END(1, "the_end")
 }
 
+/** A world coordinate point. 世界坐标点。 */
 data class SeedMapPoint(val x: Int, val z: Int)
 
+/** A located structure with its world position and type index. 已定位的结构，含世界坐标与类型索引。 */
 data class SeedMapStructure(val x: Int, val z: Int, val type: Int)
 
+/**
+ * Result of a seed map render: pixel/biome rasters plus located structures.
+ *
+ * 种子地图渲染结果：像素/生物群系栅格以及定位到的结构。
+ */
 data class SeedMapRender(
     val pixels: ByteArray,
     val biomes: ByteArray,
@@ -30,12 +45,22 @@ data class SeedMapRender(
     val seed: Long
 ) {
 
+    /**
+     * Returns the biome id at a raster cell (clamped to bounds).
+     *
+     * 返回栅格单元处的生物群系 id（越界时钳制到边界内）。
+     */
     fun biomeIdAt(rasterColumn: Int, rasterRow: Int): Int {
         val column = rasterColumn.coerceIn(0, rasterWidth - 1)
         val row = rasterRow.coerceIn(0, rasterHeight - 1)
         return biomes[row * rasterWidth + column].toInt() and 0xff
     }
 
+    /**
+     * Finds the nearest located structure within [radius] raster cells.
+     *
+     * 在 [radius] 个栅格单元半径内查找最近的结构。
+     */
     fun structureNear(rasterColumn: Int, rasterRow: Int, radius: Double = 6.0): SeedMapStructure? {
         var best: SeedMapStructure? = null
         var minDistance = radius * radius
@@ -52,26 +77,43 @@ data class SeedMapRender(
     }
 }
 
+/**
+ * High-level seed map API: version/structure metadata, seed parsing and
+ * rendering via the native library.
+ *
+ * 种子地图的高层 API：版本/结构元数据、种子解析以及通过原生库渲染。
+ */
 object SeedMap {
 
+    /** Structure index: show all structures. 结构索引：显示所有结构。 */
     const val ALL_STRUCTURES = 16
+    /** Structure index: hide structure markers. 结构索引：隐藏结构标记。 */
     const val HIDE_STRUCTURES = 0
+    /** Structure index: stronghold. 结构索引：要塞。 */
     const val STRONGHOLD = 1
 
+    /** Native-side sentinel for "hide structures". 原生端"隐藏结构"的哨兵值。 */
     const val HIDE_STRUCTURES_NATIVE = -1
 
+    /** World border limit in blocks. 世界边界限制（方块数）。 */
     const val WORLD_LIMIT = 29_999_984
+    /** Minimum scale (blocks per sample). 最小缩放（每采样方块数）。 */
     const val MIN_SCALE = 2
+    /** Maximum scale (blocks per sample). 最大缩放（每采样方块数）。 */
     const val MAX_SCALE = 32
+    /** Default scale. 默认缩放。 */
     const val DEFAULT_SCALE = 16
+    /** Default raster size in samples. 默认栅格尺寸（采样数）。 */
     const val SIZE = 192
 
+    /** Supported game versions, indexed by version index. 支持的游戏版本，按版本索引排列。 */
     val versions: List<String> = listOf(
         "1.13.2", "1.14.4", "1.15.2", "1.16.1", "1.16.5", "1.17.1",
         "1.18.2", "1.19.2", "1.19.4", "1.20.6", "1.21.1", "1.21.3",
         "1.21.4", "26.1", "26.2"
     )
 
+    /** Display names for structure type indices. 结构类型索引对应的显示名称。 */
     val structureNames: List<String> = listOf(
         "Hide structures",
         "Stronghold",
@@ -99,12 +141,21 @@ object SeedMap {
 
     private val scales = listOf(2, 4, 8, 16, 32)
 
+    /** Whether the native seed map library is available. 原生种子地图库是否可用。 */
     fun canUse(): Boolean = SeedMapNative.isAvailable()
 
+    /** Next coarser scale step. 下一个更粗的缩放档位。 */
     fun nextScale(scale: Int): Int = scales.firstOrNull { it > scale } ?: MAX_SCALE
 
+    /** Next finer scale step. 下一个更细的缩放档位。 */
     fun previousScale(scale: Int): Int = scales.lastOrNull { it < scale } ?: MIN_SCALE
 
+    /**
+     * Parses a seed: numeric text is used as-is, otherwise a Java-style
+     * string hash is computed.
+     *
+     * 解析种子：数字文本直接作为种子，否则按 Java 风格计算字符串哈希。
+     */
     fun parseSeed(text: String): Long? {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return null
@@ -116,6 +167,11 @@ object SeedMap {
         return hash.toLong()
     }
 
+    /**
+     * Whether a structure type is supported in the given version/dimension.
+     *
+     * 判断给定版本/维度下是否支持某结构类型。
+     */
     fun supportsStructure(
         version: Int,
         structureIndex: Int,
@@ -138,15 +194,23 @@ object SeedMap {
         }
     }
 
+    /** Structure indices available for a version/dimension. 某版本/维度下可用的结构索引列表。 */
     fun structureOptions(version: Int, dimension: SeedMapDimension): List<Int> =
         structureNames.indices.filter { supportsStructure(version, it, dimension) }
 
+    /** Builds a teleport command to a structure. 生成传送到指定结构的命令。 */
     fun teleportCommand(structure: SeedMapStructure, dimension: SeedMapDimension): String =
         "/execute in minecraft:${dimension.key} run tp @s ${structure.x} ~ ${structure.z}"
 
+    /** Builds a teleport command to a world position. 生成传送到指定世界坐标的命令。 */
     fun positionCommand(point: SeedMapPoint, dimension: SeedMapDimension): String =
         "/execute in minecraft:${dimension.key} run tp @s ${point.x} ~ ${point.z}"
 
+    /**
+     * Clamps the map center so the whole raster stays inside the world border.
+     *
+     * 钳制地图中心，使整个栅格保持在世界边界内。
+     */
     fun clampCenter(point: SeedMapPoint, scale: Int, width: Int, height: Int): SeedMapPoint {
         val radiusX = width * scale / 2
         val radiusZ = height * scale / 2
@@ -156,6 +220,12 @@ object SeedMap {
         )
     }
 
+    /**
+     * Renders a seed map around [center] via the native library, then draws
+     * structure markers on the pixel raster.
+     *
+     * 通过原生库围绕 [center] 渲染种子地图，并在像素栅格上绘制结构标记。
+     */
     fun render(
         seed: Long,
         version: Int,
@@ -237,6 +307,11 @@ object SeedMap {
         )
     }
 
+    /**
+     * Human-readable biome name (underscores replaced, words capitalized).
+     *
+     * 人类可读的生物群系名称（下划线替换为空格，单词首字母大写）。
+     */
     fun biomeName(version: Int, id: Int): String {
         val raw = SeedMapNative.biomeName(version, id) ?: return ""
         return raw.split('_').joinToString(" ") { word ->
@@ -244,14 +319,21 @@ object SeedMap {
         }
     }
 
+    /** Display label for a structure type. 结构类型的显示名称。 */
     fun structureLabel(type: Int): String = structureNames.getOrNull(type) ?: ""
 
+    /** Squared distance between a structure and the map center. 结构与地图中心之间的平方距离。 */
     private fun distanceSquared(structure: SeedMapStructure, center: SeedMapPoint): Long {
         val x = structure.x.toLong() - center.x
         val z = structure.z.toLong() - center.z
         return x * x + z * z
     }
 
+    /**
+     * Draws a 5x5 glyph marker (with a dark halo) for a located structure.
+     *
+     * 为定位到的结构绘制 5x5 字形标记（带深色光晕）。
+     */
     internal fun drawMarker(
         pixels: ByteArray,
         width: Int,
@@ -288,6 +370,11 @@ object SeedMap {
         }
     }
 
+    /**
+     * Marker glyph bitmaps and colors per structure type index.
+     *
+     * 各结构类型索引对应的标记字形位图与颜色。
+     */
     private val markerStyles: List<Pair<String, Int>> = listOf(
         "" to 0,
         "1111101010011100101011111" to 0xeab5ff,
