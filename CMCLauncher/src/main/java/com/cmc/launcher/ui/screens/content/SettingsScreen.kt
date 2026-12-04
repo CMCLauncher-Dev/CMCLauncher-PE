@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -26,6 +27,8 @@ import androidx.core.content.FileProvider
 import com.cmc.launcher.game.download.engine.DownloadEngine
 import com.cmc.launcher.game.download.engine.DownloadRequest
 import com.cmc.launcher.game.update.UpdateChecker
+import com.cmc.launcher.game.update.UpdateDownloadState
+import com.cmc.launcher.game.update.UpdateDownloader
 import com.cmc.launcher.game.update.UpdateRelease
 import com.cmc.launcher.setting.enums.UpdateChannel
 import com.cmc.launcher.ui.components.SimpleAlertDialog
@@ -108,8 +111,18 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
     var updateDownload by remember { mutableStateOf<UpdateRelease?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    updateDownload?.let { release ->
-        UpdateDownloadDialog(release = release, onDismiss = { updateDownload = null })
+    val downloadState by UpdateDownloader.state.collectAsState()
+    val shownRelease = updateDownload ?: (downloadState as? UpdateDownloadState.Running)?.release
+    shownRelease?.let { release ->
+        UpdateDownloadDialog(
+            release = release,
+            onDismiss = {
+                updateDownload = null
+                if (UpdateDownloader.state.value !is UpdateDownloadState.Running) {
+                    UpdateDownloader.clear()
+                }
+            }
+        )
     }
     updateRelease?.let { release ->
         SimpleAlertDialog(

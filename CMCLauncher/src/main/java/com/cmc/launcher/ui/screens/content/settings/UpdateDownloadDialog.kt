@@ -2,11 +2,11 @@ package com.cmc.launcher.ui.screens.content.settings
 
 import android.content.ContentValues
 import android.content.Context
-import android.widget.Toast
 import android.content.Intent
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,8 +16,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,15 +27,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import com.cmc.launcher.R
-import com.cmc.launcher.game.download.engine.DownloadEngine
-import com.cmc.launcher.game.download.engine.DownloadRequest
+import com.cmc.launcher.game.update.UpdateDownloadState
+import com.cmc.launcher.game.update.UpdateDownloader
 import com.cmc.launcher.game.update.UpdateRelease
-import com.cmc.launcher.path.PathManager
 import com.cmc.launcher.ui.components.DialogFrame
 import com.cmc.launcher.ui.components.StaticProgressIndicator
 import com.cmc.launcher.ui.theme.Space
 import com.cmc.launcher.utils.logging.Logger
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,12 +41,6 @@ import java.io.File
 import java.util.Locale
 
 private const val TAG = "UpdateDownload"
-
-private sealed interface UpdateState {
-    data object Downloading : UpdateState
-    data class Done(val file: File) : UpdateState
-    data class Failed(val message: String) : UpdateState
-}
 
 private fun formatMegabytes(bytes: Long): String =
     String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
@@ -60,51 +52,24 @@ internal fun UpdateDownloadDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var state by remember(release.version) { mutableStateOf<UpdateState>(UpdateState.Downloading) }
-    var downloaded by remember(release.version) { mutableLongStateOf(0L) }
     var savedPath by remember(release.version) { mutableStateOf<String?>(null) }
+    val state by UpdateDownloader.state.collectAsState()
+    val running = state is UpdateDownloadState.Running
 
     LaunchedEffect(release.version) {
-        val url = release.apkUrl
-        if (url == null) {
-            state = UpdateState.Failed(context.getString(R.string.pe_update_no_apk))
-            return@LaunchedEffect
-        }
-        val fileName = url.substringAfterLast('/').substringBefore('?')
-            .ifBlank { "CMCLauncher-${release.version}.apk" }
-        val directory = File(PathManager.DIR_FILES_EXTERNAL, "update")
-        val target = File(directory, fileName)
-        try {
-            withContext(Dispatchers.IO) {
-                directory.mkdirs()
-                DownloadEngine.download(
-                    request = DownloadRequest(listOf(url), target),
-                    sizeCallback = { delta -> downloaded += delta }
-                )
-            }
-            if (target.length() <= 0L) {
-                state = UpdateState.Failed(context.getString(R.string.pe_update_file_empty))
-            } else {
-                Logger.info(TAG, "Update downloaded to ${target.absolutePath} (${target.length()} bytes)")
-                state = UpdateState.Done(target)
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            Logger.warning(TAG, "Update download failed", error)
-            state = UpdateState.Failed(error.message ?: error.javaClass.simpleName)
-        }
+        UpdateDownloader.start(release)
     }
 
     DialogFrame(
         title = stringResource(R.string.pe_update_dialog_title, release.version),
         onDismiss = onDismiss,
-        dismissible = state !is UpdateState.Downloading,
+        dismissible = !running,
         actions = {
-            when (val current = state) {
-                is UpdateState.Downloading -> {
+            when (state) {
+                is UpdateDownloadState.Running -> {
                     TextButton(
                         onClick = {
+                            UpdateDownloader.cancel()
                             Toast.makeText(
                                 context,
                                 R.string.pe_update_cancelled,
@@ -116,12 +81,13 @@ internal fun UpdateDownloadDialog(
                         Text(stringResource(R.string.generic_cancel))
                     }
                 }
-                is UpdateState.Done -> {
+                is UpdateDownloadState.Done -> {
+                    val file = (state as UpdateDownloadState.Done).file
                     TextButton(
                         onClick = {
                             scope.launch {
                                 val copied = withContext(Dispatchers.IO) {
-                                    copyToDownloads(context, current.file)
+                                    copyToDownloads(context, file)
                                 }
                                 savedPath = copied ?: context.getString(R.string.pe_update_save_failed)
                             }
@@ -129,11 +95,11 @@ internal fun UpdateDownloadDialog(
                     ) {
                         Text(stringResource(R.string.pe_update_save_to_download))
                     }
-                    TextButton(onClick = { installApk(context, current.file) }) {
+                    TextButton(onClick = { installApk(context, file) }) {
                         Text(stringResource(R.string.pe_update_install))
                     }
                 }
-                is UpdateState.Failed -> {
+                else -> {
                     TextButton(onClick = onDismiss) {
                         Text(stringResource(R.string.generic_close))
                     }
@@ -146,26 +112,26 @@ internal fun UpdateDownloadDialog(
             verticalArrangement = Arrangement.spacedBy(Space.sm)
         ) {
             when (val current = state) {
-                is UpdateState.Downloading -> {
+                is UpdateDownloadState.Running -> {
                     StaticProgressIndicator()
                     Text(
-                        text = if (release.apkSize > 0L) {
+                        text = if (current.release.apkSize > 0L) {
                             stringResource(
                                 R.string.pe_update_progress,
-                                formatMegabytes(downloaded),
-                                formatMegabytes(release.apkSize)
+                                formatMegabytes(current.downloaded),
+                                formatMegabytes(current.release.apkSize)
                             )
                         } else {
                             stringResource(
                                 R.string.pe_update_progress_unknown,
-                                formatMegabytes(downloaded)
+                                formatMegabytes(current.downloaded)
                             )
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                is UpdateState.Done -> {
+                is UpdateDownloadState.Done -> {
                     Text(
                         text = stringResource(R.string.pe_update_done_title),
                         style = MaterialTheme.typography.titleSmall
@@ -191,7 +157,7 @@ internal fun UpdateDownloadDialog(
                         )
                     }
                 }
-                is UpdateState.Failed -> {
+                is UpdateDownloadState.Failed -> {
                     Text(
                         text = stringResource(R.string.pe_update_failed_title),
                         style = MaterialTheme.typography.titleSmall,
@@ -199,6 +165,19 @@ internal fun UpdateDownloadDialog(
                     )
                     Text(
                         text = current.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                is UpdateDownloadState.Cancelled -> {
+                    Text(
+                        text = stringResource(R.string.pe_update_cancelled),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
+                UpdateDownloadState.Idle -> {
+                    Text(
+                        text = stringResource(R.string.pe_update_downloading),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
