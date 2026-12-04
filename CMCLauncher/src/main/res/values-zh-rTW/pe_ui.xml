@@ -369,4 +369,18 @@
     <string name="pe_gv_cr_egl">EGL 庫</string>
     <string name="pe_gv_cr_driver">驅動目錄</string>
     <string name="pe_gv_cr_driver_hint">留空則不注入驅動路徑</string>
+    <string name="mods_dependency_count">共 %1$d 條問題</string>
+    <string name="mods_dependency_copy">複製清單</string>
+    <string name="mods_dependency_copied">已複製到剪貼簿</string>
+    <string name="mods_dependency_download">一鍵下載</string>
+    <string name="pe_control_import_title">遊戲控制布局</string>
+    <string name="pe_control_import_caption">匯入後可在版本設定裡選為目前布局</string>
+    <string name="pe_control_import_action">匯入布局檔案</string>
+    <string name="pe_control_import_action_detail">選擇一個 .json 布局檔案</string>
+    <string name="pe_control_import_done">布局已匯入</string>
+    <string name="pe_control_import_failed">匯入失敗，請確認檔案格式</string>
+    <string name="pe_control_import_invalid">這不是有效的布局檔案</string>
+    <string name="pe_gv_pick_gl">從檔案選擇 GL 庫</string>
+    <string name="pe_gv_pick_egl">從檔案選擇 EGL 庫</string>
+    <string name="pe_gv_pick_failed">讀取檔案失敗</string>
 </resources>

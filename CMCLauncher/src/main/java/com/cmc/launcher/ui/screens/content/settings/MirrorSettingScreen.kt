@@ -30,6 +30,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.movtery.layer_controller.layout.loadLayoutFromFileUncheck
+import java.io.File
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.cmc.launcher.ui.kit.CmcListAction
+import com.cmc.launcher.path.PathManager
+import android.widget.Toast
+import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -94,6 +102,7 @@ fun MirrorSettingScreen(
             item { PaletteSection() }
             item { BackgroundSection() }
             item { BlurSection() }
+            item { ControlLayoutImportSection() }
             item { FooterSection() }
         }
     }
@@ -523,6 +532,54 @@ private fun DownloadSection() {
             checked = AllSettings.downloadCleanupAfterInstall.state,
             onCheckedChange = { AllSettings.downloadCleanupAfterInstall.save(it) }
         )
+    }
+}
+
+@Composable
+private fun ControlLayoutImportSection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { importControlLayout(context, uri) }
+            Toast.makeText(context, result, Toast.LENGTH_SHORT).show()
+        }
+    }
+    CmcSection(
+        title = stringResource(R.string.pe_control_import_title),
+        caption = stringResource(R.string.pe_control_import_caption)
+    )
+    CmcPanel {
+        CmcListAction(
+            title = stringResource(R.string.pe_control_import_action),
+            iconRes = R.drawable.ic_autorenew,
+            summary = stringResource(R.string.pe_control_import_action_detail),
+            onClick = { picker.launch(arrayOf("application/json", "text/plain", "*/*")) }
+        )
+    }
+}
+
+private fun importControlLayout(context: Context, uri: Uri): Int {
+    return runCatching {
+        val dir = PathManager.DIR_CONTROL_LAYOUTS
+        if (!dir.isDirectory && !dir.mkdirs()) {
+            error("Unable to create the layout directory")
+        }
+        val target = File(dir, "imported-${System.currentTimeMillis()}.json")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("Unable to read the selected file")
+        val parsed = runCatching { loadLayoutFromFileUncheck(target) }
+        if (parsed.isFailure) {
+            target.delete()
+            return R.string.pe_control_import_invalid
+        }
+        R.string.pe_control_import_done
+    }.getOrElse {
+        R.string.pe_control_import_failed
     }
 }
 

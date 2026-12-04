@@ -369,4 +369,18 @@
     <string name="pe_gv_cr_egl">EGL library</string>
     <string name="pe_gv_cr_driver">Driver folder</string>
     <string name="pe_gv_cr_driver_hint">Leave empty to skip the driver path</string>
+    <string name="mods_dependency_count">%1$d issues</string>
+    <string name="mods_dependency_copy">Copy list</string>
+    <string name="mods_dependency_copied">Copied to clipboard</string>
+    <string name="mods_dependency_download">Download all</string>
+    <string name="pe_control_import_title">Control layout</string>
+    <string name="pe_control_import_caption">Imported layouts can be picked in the version settings</string>
+    <string name="pe_control_import_action">Import layout file</string>
+    <string name="pe_control_import_action_detail">Choose a .json layout file</string>
+    <string name="pe_control_import_done">Layout imported</string>
+    <string name="pe_control_import_failed">Import failed, check the file format</string>
+    <string name="pe_control_import_invalid">This is not a valid layout file</string>
+    <string name="pe_gv_pick_gl">Pick GL library file</string>
+    <string name="pe_gv_pick_egl">Pick EGL library file</string>
+    <string name="pe_gv_pick_failed">Unable to read the file</string>
 </resources>

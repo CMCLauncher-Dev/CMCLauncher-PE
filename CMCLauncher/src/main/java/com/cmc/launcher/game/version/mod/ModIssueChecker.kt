@@ -76,13 +76,29 @@ object ModIssueChecker {
                 if (mod.unlessDependencies[dependency]?.let { byId.containsKey(it) } == true) return@forEach
                 val installed = byId[dependency]?.firstOrNull()
                 if (installed == null) {
-                    issues += ModIssue(
-                        type = ModIssueType.MISSING_DEPENDENCY,
-                        modName = mod.name,
-                        detail = dependency,
-                        versions = version,
-                        filePath = mod.file.absolutePath
-                    )
+                    val existing = issues.firstOrNull {
+                        it.type == ModIssueType.MISSING_DEPENDENCY && it.detail == dependency
+                    }
+                    if (existing != null) {
+                        val merged = (existing.modName.split(", ").map { it.trim() } + mod.name)
+                            .distinct()
+                            .joinToString(", ")
+                        issues[issues.indexOf(existing)] = existing.copy(
+                            modName = merged,
+                            versions = listOf(existing.versions, version)
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                                .joinToString(" | ")
+                        )
+                    } else {
+                        issues += ModIssue(
+                            type = ModIssueType.MISSING_DEPENDENCY,
+                            modName = mod.name,
+                            detail = dependency,
+                            versions = version,
+                            filePath = mod.file.absolutePath
+                        )
+                    }
                 } else if (version.isNotBlank() && !ModVersionRange.matches(installed.version, version)) {
                     issues += ModIssue(
                         type = ModIssueType.VERSION_MISMATCH,

@@ -103,6 +103,9 @@ object UpdateChecker {
      */
     fun isNewer(installed: String?, candidate: String): Boolean {
         if (installed.isNullOrBlank()) return true
+        val base = compareVersions(installed.substringBefore('-'), candidate.substringBefore('-'))
+        if (base != 0) return base < 0
+        if (installed.contains('-') && !candidate.contains('-')) return false
         return compareVersions(candidate, installed) > 0
     }
 
