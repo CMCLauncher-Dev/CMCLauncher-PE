@@ -308,7 +308,10 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 title = androidText(R.string.main_launch_game)
             ) { _ ->
                 LaunchTiming.mark("jvm_spawn")
-                GameLogTimingWatcher.start()
+                val gameLog = File(File(version.getGameDir(), "CMCLauncher"), "latest_game.log")
+                    .takeIf { it.isFile }
+                    ?: File(PathManager.DIR_LAUNCHER_LOGS, "latest_game.log")
+                GameLogTimingWatcher.start(gameLog)
                 // 若之前生成过（补丁）清单，重新构建完整继承清单并写回
                 // If a (patched) manifest was generated earlier, rebuild the full inherited manifest and write it back
                 launchManifest?.let { manifest ->

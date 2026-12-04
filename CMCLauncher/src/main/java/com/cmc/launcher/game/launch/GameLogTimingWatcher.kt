@@ -27,10 +27,9 @@ object GameLogTimingWatcher {
         watching = false
     }
 
-    fun start() {
+    fun start(logFile: File) {
         if (watching) return
         watching = true
-        val logFile = File(PathManager.DIR_LAUNCHER_LOGS, "latest_game.log")
         CoroutineScope(Dispatchers.IO).launch {
             runCatching { watch(logFile) }
                 .onFailure { Logger.warning(TAG, "Unable to watch the game log", it) }
