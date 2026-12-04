@@ -52,6 +52,7 @@ internal class SeedMapViewModel : ViewModel() {
     val inspectedStructure = _inspectedStructure.asStateFlow()
 
     private var renderJob: Job? = null
+    private var pendingCenter: SeedMapPoint? = null
 
     fun editSeed(value: String) {
         _seed.value = value
@@ -96,13 +97,36 @@ internal class SeedMapViewModel : ViewModel() {
         requestRender()
     }
 
+    fun zoomAround(anchorX: Float, anchorY: Float, zoomIn: Boolean) {
+        val target = if (zoomIn) SeedMap.nextScale(_scale.value)
+        else SeedMap.previousScale(_scale.value)
+        if (target == _scale.value) return
+        val currentScale = _scale.value
+        val currentCenter = _center.value
+        val span = SeedMap.SIZE
+        val delta = currentScale - target
+        _center.value = SeedMapPoint(
+            currentCenter.x + ((anchorX - 0.5f) * span * delta).toInt(),
+            currentCenter.z + ((anchorY - 0.5f) * span * delta).toInt()
+        )
+        _scale.value = target
+        requestRender()
+    }
+
     fun pan(fractionX: Float, fractionY: Float) {
+        if (fractionX == 0f && fractionY == 0f) return
         val current = _center.value
         val span = _scale.value * SeedMap.SIZE
         _center.value = SeedMapPoint(
             current.x - (fractionX * span).toInt(),
             current.z - (fractionY * span).toInt()
         )
+        requestRender()
+    }
+
+    fun panByBlocks(blocksX: Int, blocksZ: Int) {
+        val current = _center.value
+        _center.value = SeedMapPoint(current.x - blocksX, current.z - blocksZ)
         requestRender()
     }
 
@@ -137,25 +161,39 @@ internal class SeedMapViewModel : ViewModel() {
             _render.value = null
             return
         }
-        renderJob?.cancel()
-        val version = _version.value
-        val dimension = _dimension.value
-        val structure = _structure.value
-        val scale = _scale.value
-        val center = _center.value
+        pendingCenter = _center.value
+        if (renderJob?.isActive == true) return
         renderJob = viewModelScope.launch {
-            _loading.value = true
-            val result = withContext(Dispatchers.Default) {
-                SeedMap.render(seed, version, structure, center, scale, dimension)
-            }
-            _loading.value = false
-            if (result == null) {
-                _error.value = SeedMapError.RenderFailed
-                _render.value = null
-            } else {
-                _error.value = null
-                _render.value = result
-                _center.value = result.center
+            while (true) {
+                val seedValue = SeedMap.parseSeed(_seed.value) ?: break
+                val center = pendingCenter ?: break
+                pendingCenter = null
+                val version = _version.value
+                val dimension = _dimension.value
+                val structure = _structure.value
+                val scale = _scale.value
+                _loading.value = true
+                val result = withContext(Dispatchers.Default) {
+                    SeedMap.render(
+                        seed = seedValue,
+                        version = version,
+                        structureIndex = structure,
+                        center = center,
+                        scale = scale,
+                        dimension = dimension
+                    )
+                }
+                _loading.value = false
+                if (result == null) {
+                    _error.value = SeedMapError.RenderFailed
+                    _render.value = null
+                } else {
+                    _error.value = null
+                    _render.value = result
+                    if (result.center != center) {
+                        _center.value = result.center
+                    }
+                }
             }
         }
     }

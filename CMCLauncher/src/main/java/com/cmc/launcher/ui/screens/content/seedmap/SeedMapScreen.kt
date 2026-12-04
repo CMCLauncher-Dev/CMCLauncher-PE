@@ -170,6 +170,34 @@ fun SeedMapScreen(
                     )
                 }
                 item {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CmcChip(
+                            text = stringResource(R.string.pe_seedmap_pan_west),
+                            selected = false,
+                            onClick = { viewModel.pan(0.5f, 0f) }
+                        )
+                        CmcChip(
+                            text = stringResource(R.string.pe_seedmap_pan_east),
+                            selected = false,
+                            onClick = { viewModel.pan(-0.5f, 0f) }
+                        )
+                        CmcChip(
+                            text = stringResource(R.string.pe_seedmap_pan_north),
+                            selected = false,
+                            onClick = { viewModel.pan(0f, 0.5f) }
+                        )
+                        CmcChip(
+                            text = stringResource(R.string.pe_seedmap_pan_south),
+                            selected = false,
+                            onClick = { viewModel.pan(0f, -0.5f) }
+                        )
+                    }
+                }
+                item {
                     SeedMapInfoPanel(
                         center = center,
                         biome = biome,

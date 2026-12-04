@@ -633,6 +633,29 @@ private fun ModItemLayout(
                         } else if (local.loader != ModLoader.UNKNOWN) {
                             Text(local.loader.displayName, style = MaterialTheme.typography.labelSmall)
                         }
+                        val localVersion = local.version?.takeIf { it.isNotBlank() }
+                        val localAuthors = local.authors.takeIf { it.isNotEmpty() }
+                        if (localVersion != null || localAuthors != null) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                localVersion?.let { version ->
+                                    Text(version, style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onSurfaceVariant)
+                                }
+                                localAuthors?.let { authors ->
+                                    Text(authors.joinToString(", "), style = MaterialTheme.typography.labelSmall,
+                                        color = colors.onSurfaceVariant, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                        local.description?.takeIf { it.isNotEmptyOrBlank() }?.let { description ->
+                            Text(description, style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 Box {

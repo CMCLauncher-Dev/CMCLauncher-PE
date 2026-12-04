@@ -1,5 +1,6 @@
 package com.cmc.launcher.ui.screens.content.versions.elements
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.LocalTextStyle
@@ -15,9 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -28,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
-import coil3.compose.AsyncImage
 import com.cmc.launcher.R
 import com.cmc.launcher.game.text.MINECRAFT_COLOR_FORMAT
 import com.cmc.launcher.game.text.WHITE
@@ -458,18 +460,31 @@ fun ByteArrayIcon(
     icon: ByteArray?,
     colorFilter: ColorFilter? = null
 ) {
-    val context = LocalContext.current
-
-    val model = remember(triggerRefresh, context) {
-        icon ?: defaultIcon
+    val bitmap = remember(icon, triggerRefresh) {
+        icon?.let { bytes ->
+            runCatching {
+                android.graphics.BitmapFactory
+                    .decodeByteArray(bytes, 0, bytes.size)
+                    ?.asImageBitmap()
+            }.getOrNull()
+        }
     }
 
-    AsyncImage(
-        modifier = modifier,
-        model = model,
-        contentDescription = null,
-        alignment = Alignment.Center,
-        contentScale = ContentScale.Fit,
-        colorFilter = colorFilter
-    )
+    if (bitmap == null) {
+        Image(
+            modifier = modifier,
+            painter = painterResource(defaultIcon),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            colorFilter = colorFilter
+        )
+    } else {
+        Image(
+            modifier = modifier,
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            colorFilter = colorFilter
+        )
+    }
 }

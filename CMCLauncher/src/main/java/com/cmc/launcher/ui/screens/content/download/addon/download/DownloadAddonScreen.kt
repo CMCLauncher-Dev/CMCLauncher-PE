@@ -317,7 +317,8 @@ fun DownloadAddonScreen(
     nestedNavKeyClass: Class<out TitledNavKey>? = null,
     versionsUIWeight: Float = 6.5f,
     projectUIWeight: Float = 3.5f,
-    installedChecker: ((PlatformVersion) -> InstalledMod?)? = null
+    installedChecker: ((PlatformVersion) -> InstalledMod?)? = null,
+    onRefreshInstalled: (() -> Unit)? = null
 ) {
     val model = rememberDownloadAddonViewModel(key)
     if (!(nestedNavKeyClass ?: NestedNavKey.Download::class.java).isInstance(mainScreenKey) ||
@@ -364,7 +365,7 @@ fun DownloadAddonScreen(
                     verticalArrangement = Arrangement.spacedBy(Space.sm)
                 ) {
                     AddonHeader(key, title, icon, project, model, Modifier.fillMaxWidth())
-                    AddonTabs(overview, { overview = it }, model, Modifier.fillMaxWidth())
+                    AddonTabs(overview, { overview = it }, model, onRefreshInstalled, Modifier.fillMaxWidth())
                 }
                 VerticalDivider()
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -377,7 +378,7 @@ fun DownloadAddonScreen(
                     key, title, icon, project, model,
                     Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm)
                 )
-                AddonTabs(overview, { overview = it }, model, Modifier.fillMaxWidth().padding(horizontal = Space.md))
+                AddonTabs(overview, { overview = it }, model, onRefreshInstalled, Modifier.fillMaxWidth().padding(horizontal = Space.md))
                 HorizontalDivider(Modifier.padding(top = Space.sm))
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     content()
@@ -429,6 +430,7 @@ private fun AddonTabs(
     overview: Boolean,
     onOverview: (Boolean) -> Unit,
     model: DownloadScreenViewModel,
+    onRefreshInstalled: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -442,7 +444,16 @@ private fun AddonTabs(
             Modifier.weight(1f)
         )
         IconButton(
-            onClick = { if (overview) model.getProject() else model.getVersions() },
+            onClick = {
+                if (overview) {
+                    model.getProject()
+                } else {
+                    onRefreshInstalled?.invoke()
+                    if (model.versionsResult !is DownloadAddonState.Success) {
+                        model.getVersions()
+                    }
+                }
+            },
             enabled = if (overview) model.projectResult !is DownloadAddonState.Getting
             else model.versionsResult !is DownloadAddonState.Getting
         ) {
