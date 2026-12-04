@@ -35,6 +35,7 @@ import com.cmc.launcher.game.version.installed.VersionInfoParser
 import com.cmc.launcher.game.versioninfo.models.GameManifest
 import com.cmc.launcher.path.LibPath
 import com.cmc.launcher.path.PathManager
+import com.cmc.launcher.game.version.installed.GraphicsApi
 import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.utils.GSON
 import com.cmc.launcher.utils.device.Architecture
@@ -238,8 +239,8 @@ class GameLauncher(
         disableSplash(gameDirPath)
 
         if (version.getVersionInfo()?.hasLoader(ModLoader.NEOFORGE) == true) {
-
-            disableFmlEarlyWindow(gameDirPath)
+            val vulkan = AllSettings.graphicsApi.state == GraphicsApi.VULKAN
+            configureFmlEarlyWindow(gameDirPath, vulkan)
         }
 
         this.runtime = runtime
@@ -364,38 +365,41 @@ class GameLauncher(
         }
     }
 
-    private fun disableFmlEarlyWindow(dir: File) {
+    private fun configureFmlEarlyWindow(dir: File, disable: Boolean) {
         File(dir, "config").let { configDir ->
             if (configDir.ensureDirectorySilently()) {
                 val fmlToml = configDir.child("fml.toml")
-                val disabledLine = "earlyWindowControl = false"
+                val target = if (disable) "false" else "true"
+                val key = "earlyWindowControl"
                 runCatching {
                     if (!fmlToml.isFile) {
-                        fmlToml.writeText("$disabledLine\n")
+                        if (disable) fmlToml.writeText("$key = false\n")
                         return@runCatching
                     }
-
                     val lines = fmlToml.readLines()
-                    val keyLine = lines.find { it.trim().startsWith("earlyWindowControl") }
+                    val keyLine = lines.find { it.trim().startsWith(key) }
                     if (keyLine == null) {
-                        fmlToml.writeText(
-                            lines.joinToString(separator = "\n", prefix = "$disabledLine\n", postfix = "\n")
-                        )
-                    } else {
-
-                        val value = keyLine.substringAfter('=').substringBefore('#').trim().trim('"', '\'')
-                        if (value.equals("true", ignoreCase = true)) {
-
-                            val fixedLine = keyLine.replaceFirst(Regex("true", RegexOption.IGNORE_CASE), "false")
+                        if (disable) {
                             fmlToml.writeText(
-                                lines.joinToString(separator = "\n", postfix = "\n") { line ->
-                                    if (line == keyLine) fixedLine else line
-                                }
+                                lines.joinToString(separator = "\n", prefix = "$key = false\n", postfix = "\n")
                             )
                         }
+                        return@runCatching
+                    }
+                    val value = keyLine.substringAfter('=').substringBefore('#').trim().trim('"', '\'')
+                    if (!value.equals(target, ignoreCase = true)) {
+                        val fixedLine = keyLine.replaceFirst(
+                            Regex(if (disable) "true" else "false", RegexOption.IGNORE_CASE),
+                            target
+                        )
+                        fmlToml.writeText(
+                            lines.joinToString(separator = "\n", postfix = "\n") { line ->
+                                if (line == keyLine) fixedLine else line
+                            }
+                        )
                     }
                 }.onFailure {
-                    Logger.warning(TAG, "Could not disable FML early loading screen!", it)
+                    Logger.warning(TAG, "Could not update the FML early loading window setting", it)
                 }
             } else {
                 Logger.warning(TAG, "Failed to create the configuration directory")
