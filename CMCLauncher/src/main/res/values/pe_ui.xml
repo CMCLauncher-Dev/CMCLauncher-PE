@@ -361,4 +361,12 @@
     <string name="pe_gv_api_default">Default</string>
     <string name="pe_gv_api_opengl">OpenGL</string>
     <string name="pe_gv_api_vulkan">Vulkan</string>
+    <string name="pe_gv_custom_renderer">Custom renderer</string>
+    <string name="pe_gv_custom_renderer_caption">Pick Custom in the renderer list after filling these in</string>
+    <string name="pe_gv_cr_name">Name</string>
+    <string name="pe_gv_cr_name_hint">Leave empty to show Custom</string>
+    <string name="pe_gv_cr_gl">GL library</string>
+    <string name="pe_gv_cr_egl">EGL library</string>
+    <string name="pe_gv_cr_driver">Driver folder</string>
+    <string name="pe_gv_cr_driver_hint">Leave empty to skip the driver path</string>
 </resources>

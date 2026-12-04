@@ -39,6 +39,10 @@ object AllSettings : SettingsRegistry() {
     val sfpewRelaxedContext = boolSetting("sfpewRelaxedContext", false)
 
     val vulkanDriver = stringSetting("vulkanDriver", "default turnip")
+    val customRendererName = stringSetting("customRendererName", "")
+    val customRendererGl = stringSetting("customRendererGl", "")
+    val customRendererEgl = stringSetting("customRendererEgl", "")
+    val customRendererDriver = stringSetting("customRendererDriver", "")
 
     val graphicsApi = enumSetting("graphicsApi", GraphicsApi.DEFAULT_OPENGL)
 

@@ -361,4 +361,12 @@
     <string name="pe_gv_api_default">默认</string>
     <string name="pe_gv_api_opengl">OpenGL</string>
     <string name="pe_gv_api_vulkan">Vulkan</string>
+    <string name="pe_gv_custom_renderer">自定义渲染器</string>
+    <string name="pe_gv_custom_renderer_caption">填好后在渲染器列表里选「Custom」</string>
+    <string name="pe_gv_cr_name">名称</string>
+    <string name="pe_gv_cr_name_hint">留空显示为 Custom</string>
+    <string name="pe_gv_cr_gl">GL 库</string>
+    <string name="pe_gv_cr_egl">EGL 库</string>
+    <string name="pe_gv_cr_driver">驱动目录</string>
+    <string name="pe_gv_cr_driver_hint">留空则不注入驱动路径</string>
 </resources>
