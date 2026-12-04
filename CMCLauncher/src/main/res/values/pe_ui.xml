@@ -349,4 +349,16 @@
     <string name="pe_plugins_install_failed">Install failed</string>
     <string name="pe_update_cancelled">Download cancelled</string>
     <string name="pe_update_busy">A download is already running</string>
+    <string name="pe_gv_launch_section">Launch arguments</string>
+    <string name="pe_gv_launch_caption">Leave empty to pick automatically</string>
+    <string name="pe_gv_renderer">Renderer</string>
+    <string name="pe_gv_java">Java runtime</string>
+    <string name="pe_gv_jvm">JVM arguments</string>
+    <string name="pe_gv_ram">Memory (MB)</string>
+    <string name="pe_gv_auto">Leave empty for automatic</string>
+    <string name="pe_gv_api">Graphics API</string>
+    <string name="pe_gv_api_caption">Shared by every version that follows global</string>
+    <string name="pe_gv_api_default">Default</string>
+    <string name="pe_gv_api_opengl">OpenGL</string>
+    <string name="pe_gv_api_vulkan">Vulkan</string>
 </resources>
