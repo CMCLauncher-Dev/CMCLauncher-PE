@@ -1,19 +1,17 @@
 package com.cmc.launcher.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -32,6 +30,44 @@ import com.cmc.launcher.R
 
 private const val BUSY_PERIOD_MS = 900
 private const val INDETERMINATE_PERIOD_MS = 1400
+private const val SMOOTH_PERIOD_MS = 220
+
+@Composable
+private fun rememberLoopPhase(periodMs: Int): Float {
+    var phase by remember(periodMs) { mutableFloatStateOf(0f) }
+    LaunchedEffect(periodMs) {
+        val period = periodMs.toLong() * 1_000_000L
+        var start = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (start == 0L) start = now
+                phase = ((now - start) % period).toFloat() / period.toFloat()
+            }
+        }
+    }
+    return phase
+}
+
+@Composable
+private fun rememberSmoothValue(target: Float, durationMs: Int): Float {
+    var value by remember { mutableFloatStateOf(target) }
+    LaunchedEffect(target) {
+        val from = value
+        if (from == target) return@LaunchedEffect
+        val duration = durationMs.toLong() * 1_000_000L
+        var start = 0L
+        while (true) {
+            val finished = withFrameNanos { now ->
+                if (start == 0L) start = now
+                val fraction = ((now - start).toFloat() / duration).coerceIn(0f, 1f)
+                value = from + (target - from) * fraction
+                fraction >= 1f
+            }
+            if (finished) break
+        }
+    }
+    return value
+}
 
 @Composable
 fun StaticBusyIndicator(
@@ -40,16 +76,7 @@ fun StaticBusyIndicator(
     strokeWidth: Dp = 2.dp
 ) {
     val label = stringResource(R.string.generic_loading)
-    val transition = rememberInfiniteTransition(label = "busy")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = BUSY_PERIOD_MS, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "busyAngle"
-    )
+    val angle = rememberLoopPhase(BUSY_PERIOD_MS) * 360f
     Canvas(modifier.size(24.dp).semantics {
         contentDescription = label
         progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
@@ -86,21 +113,8 @@ fun StaticProgressIndicator(
 ) {
     val raw = progress?.invoke()?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
     val label = stringResource(R.string.generic_loading)
-    val animated by animateFloatAsState(
-        targetValue = raw ?: 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "progress"
-    )
-    val transition = rememberInfiniteTransition(label = "indeterminate")
-    val sweep by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = INDETERMINATE_PERIOD_MS, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "indeterminateSweep"
-    )
+    val animated = rememberSmoothValue(raw ?: 0f, SMOOTH_PERIOD_MS)
+    val sweep = rememberLoopPhase(INDETERMINATE_PERIOD_MS)
     Canvas(modifier.fillMaxWidth().height(4.dp).semantics {
         progressBarRangeInfo = raw?.let { ProgressBarRangeInfo(it, 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate
         if (raw == null) contentDescription = label
