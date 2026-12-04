@@ -149,6 +149,38 @@ fun GlobalVersionSettingScreen(
                 }
             }
             item {
+                CmcSection(
+                    title = stringResource(R.string.pe_gv_custom_renderer),
+                    caption = stringResource(R.string.pe_gv_custom_renderer_caption)
+                )
+                CmcPanel {
+                    FieldLabel(stringResource(R.string.pe_gv_cr_name))
+                    CmcTextField(
+                        value = AllSettings.customRendererName.state,
+                        onValueChange = { AllSettings.customRendererName.save(it) },
+                        placeholder = stringResource(R.string.pe_gv_cr_name_hint)
+                    )
+                    FieldLabel(stringResource(R.string.pe_gv_cr_gl))
+                    CmcTextField(
+                        value = AllSettings.customRendererGl.state,
+                        onValueChange = { AllSettings.customRendererGl.save(it) },
+                        placeholder = "/data/local/tmp/libGL.so"
+                    )
+                    FieldLabel(stringResource(R.string.pe_gv_cr_egl))
+                    CmcTextField(
+                        value = AllSettings.customRendererEgl.state,
+                        onValueChange = { AllSettings.customRendererEgl.save(it) },
+                        placeholder = "/data/local/tmp/libEGL.so"
+                    )
+                    FieldLabel(stringResource(R.string.pe_gv_cr_driver))
+                    CmcTextField(
+                        value = AllSettings.customRendererDriver.state,
+                        onValueChange = { AllSettings.customRendererDriver.save(it) },
+                        placeholder = stringResource(R.string.pe_gv_cr_driver_hint)
+                    )
+                }
+            }
+            item {
                 Text(
                     text = stringResource(R.string.pe_global_version_hint),
                     modifier = Modifier.padding(horizontal = Space.sm),

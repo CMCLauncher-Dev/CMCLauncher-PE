@@ -1,5 +1,6 @@
 package com.cmc.launcher.game.renderer
 
+import com.cmc.launcher.game.renderer.renderers.CustomRenderer
 import com.cmc.launcher.game.renderer.renderers.FreedrenoRenderer
 import com.cmc.launcher.game.renderer.renderers.GL4ESRenderer
 import com.cmc.launcher.game.renderer.renderers.KopperZinkRenderer
@@ -34,7 +35,8 @@ object Renderers {
             MobileGluesRenderer,
             VirGLRenderer,
             FreedrenoRenderer,
-            PanfrostRenderer
+            PanfrostRenderer,
+            CustomRenderer
         )
     }
 
