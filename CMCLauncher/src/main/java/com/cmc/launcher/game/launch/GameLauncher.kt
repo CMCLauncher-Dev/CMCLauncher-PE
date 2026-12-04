@@ -56,6 +56,14 @@ import javax.microedition.khronos.egl.EGLContext
 
 private const val TAG = "GameLauncher"
 
+private const val GAME_CONFIG_DIR = "config"
+private const val FML_CONFIG_DIR = GAME_CONFIG_DIR
+private const val FML_CONFIG_FILE = "fml.toml"
+private const val FML_KEY_EARLY_WINDOW = "earlyWindowControl"
+private const val FML_KEY_VERSION_CHECK = "versionCheck"
+private const val SPLASH_CONFIG_FILE = "splash.properties"
+private const val SPLASH_KEY_ENABLED = "enabled"
+
 /**
  * 启动配置：描述一次游戏启动所需的最小信息。
  *
@@ -565,17 +573,17 @@ class GameLauncher(
      * if the file does not exist, do nothing (Forge will create the default value itself).
      */
     private fun disableSplash(dir: File) {
-        File(dir, "config").let { configDir ->
+        File(dir, GAME_CONFIG_DIR).let { configDir ->
             if (configDir.ensureDirectorySilently()) {
-                val forgeSplashFile = configDir.child("splash.properties")
+                val forgeSplashFile = configDir.child(SPLASH_CONFIG_FILE)
                 runCatching {
-                    var forgeSplashContent = "enabled=true"
+                    var forgeSplashContent = "$SPLASH_KEY_ENABLED=true"
                     if (forgeSplashFile.exists()) {
                         forgeSplashContent = forgeSplashFile.readText()
                     }
-                    if (forgeSplashContent.contains("enabled=true")) {
+                    if (forgeSplashContent.contains("$SPLASH_KEY_ENABLED=true")) {
                         forgeSplashFile.writeText(
-                            forgeSplashContent.replace("enabled=true", "enabled=false")
+                            forgeSplashContent.replace("$SPLASH_KEY_ENABLED=true", "$SPLASH_KEY_ENABLED=false")
                         )
                     }
                 }.onFailure {
@@ -600,45 +608,7 @@ class GameLauncher(
      * or the value is already correct.
      */
     private fun configureFmlEarlyWindow(dir: File, disable: Boolean) {
-        File(dir, "config").let { configDir ->
-            if (configDir.ensureDirectorySilently()) {
-                val fmlToml = configDir.child("fml.toml")
-                val target = if (disable) "false" else "true"
-                val key = "earlyWindowControl"
-                runCatching {
-                    if (!fmlToml.isFile) {
-                        if (disable) fmlToml.writeText("$key = false\n")
-                        return@runCatching
-                    }
-                    val lines = fmlToml.readLines()
-                    val keyLine = lines.find { it.trim().startsWith(key) }
-                    if (keyLine == null) {
-                        if (disable) {
-                            fmlToml.writeText(
-                                lines.joinToString(separator = "\n", prefix = "$key = false\n", postfix = "\n")
-                            )
-                        }
-                        return@runCatching
-                    }
-                    val value = keyLine.substringAfter('=').substringBefore('#').trim().trim('"', '\'')
-                    if (!value.equals(target, ignoreCase = true)) {
-                        val fixedLine = keyLine.replaceFirst(
-                            Regex(if (disable) "true" else "false", RegexOption.IGNORE_CASE),
-                            target
-                        )
-                        fmlToml.writeText(
-                            lines.joinToString(separator = "\n", postfix = "\n") { line ->
-                                if (line == keyLine) fixedLine else line
-                            }
-                        )
-                    }
-                }.onFailure {
-                    Logger.warning(TAG, "Could not update the FML early loading window setting", it)
-                }
-            } else {
-                Logger.warning(TAG, "Failed to create the configuration directory")
-            }
-        }
+        writeFmlFlag(dir, FML_KEY_EARLY_WINDOW, !disable)
     }
 
     /**
@@ -651,31 +621,51 @@ class GameLauncher(
      * Set versionCheck to false in config/fml.toml to avoid launch failures caused by the version check.
      */
     private fun disableFmlVersionCheck(dir: File) {
-        File(dir, "config").let { configDir ->
-            if (!configDir.ensureDirectorySilently()) return@let
-            val fmlToml = configDir.child("fml.toml")
+        writeFmlFlag(dir, FML_KEY_VERSION_CHECK, false)
+    }
+
+    /**
+     * 把 config/fml.toml 里的布尔键改成指定值；
+     * 键不存在时只在需要写入 false 的情况下追加（默认值为 true）。
+     *
+     * Set a boolean key in config/fml.toml;
+     * when the key is missing only a false value is appended (the default is true).
+     */
+    private fun writeFmlFlag(dir: File, key: String, value: Boolean) {
+        File(dir, FML_CONFIG_DIR).let { configDir ->
+            if (!configDir.ensureDirectorySilently()) {
+                Logger.warning(TAG, "Failed to create the FML configuration directory")
+                return@let
+            }
+            val fmlToml = configDir.child(FML_CONFIG_FILE)
+            val target = value.toString()
             runCatching {
                 if (!fmlToml.isFile) {
-                    fmlToml.writeText("versionCheck = false\n")
+                    if (!value) fmlToml.writeText("$key = $target\n")
                     return@runCatching
                 }
                 val lines = fmlToml.readLines()
-                val keyLine = lines.find { it.trim().startsWith("versionCheck") }
+                val keyLine = lines.firstOrNull { it.trim().startsWith(key) }
                 if (keyLine == null) {
-                    fmlToml.writeText(
-                        lines.joinToString(separator = "\n", prefix = "versionCheck = false\n", postfix = "\n")
-                    )
+                    if (!value) {
+                        fmlToml.writeText(
+                            lines.joinToString(separator = "\n", prefix = "$key = $target\n", postfix = "\n")
+                        )
+                    }
                     return@runCatching
                 }
-                val value = keyLine.substringAfter('=').substringBefore('#').trim()
-                if (value.equals("true", ignoreCase = true)) {
-                    val fixed = keyLine.replaceFirst(Regex("true", RegexOption.IGNORE_CASE), "false")
+                val current = keyLine.substringAfter('=').substringBefore('#').trim().trim('"', '\'')
+                if (!current.equals(target, ignoreCase = true)) {
+                    val fixed = keyLine.replaceFirst(
+                        Regex(if (value) "false" else "true", RegexOption.IGNORE_CASE),
+                        target
+                    )
                     fmlToml.writeText(
                         lines.joinToString(separator = "\n", postfix = "\n") { if (it == keyLine) fixed else it }
                     )
                 }
             }.onFailure {
-                Logger.warning(TAG, "Could not disable the FML version check", it)
+                Logger.warning(TAG, "Could not update $key in the FML configuration", it)
             }
         }
     }
