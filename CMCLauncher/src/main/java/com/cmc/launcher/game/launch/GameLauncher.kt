@@ -241,6 +241,7 @@ class GameLauncher(
         if (version.getVersionInfo()?.hasLoader(ModLoader.NEOFORGE) == true) {
             val vulkan = AllSettings.graphicsApi.state == GraphicsApi.VULKAN
             configureFmlEarlyWindow(gameDirPath, vulkan)
+            disableFmlVersionCheck(gameDirPath)
         }
 
         this.runtime = runtime
@@ -403,6 +404,35 @@ class GameLauncher(
                 }
             } else {
                 Logger.warning(TAG, "Failed to create the configuration directory")
+            }
+        }
+    }
+    private fun disableFmlVersionCheck(dir: File) {
+        File(dir, "config").let { configDir ->
+            if (!configDir.ensureDirectorySilently()) return@let
+            val fmlToml = configDir.child("fml.toml")
+            runCatching {
+                if (!fmlToml.isFile) {
+                    fmlToml.writeText("versionCheck = false\n")
+                    return@runCatching
+                }
+                val lines = fmlToml.readLines()
+                val keyLine = lines.find { it.trim().startsWith("versionCheck") }
+                if (keyLine == null) {
+                    fmlToml.writeText(
+                        lines.joinToString(separator = "\n", prefix = "versionCheck = false\n", postfix = "\n")
+                    )
+                    return@runCatching
+                }
+                val value = keyLine.substringAfter('=').substringBefore('#').trim()
+                if (value.equals("true", ignoreCase = true)) {
+                    val fixed = keyLine.replaceFirst(Regex("true", RegexOption.IGNORE_CASE), "false")
+                    fmlToml.writeText(
+                        lines.joinToString(separator = "\n", postfix = "\n") { if (it == keyLine) fixed else it }
+                    )
+                }
+            }.onFailure {
+                Logger.warning(TAG, "Could not disable the FML version check", it)
             }
         }
     }
