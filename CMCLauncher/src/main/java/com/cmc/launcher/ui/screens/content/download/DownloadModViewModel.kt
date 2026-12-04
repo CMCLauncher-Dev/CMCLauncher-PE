@@ -54,8 +54,16 @@ class DownloadModViewModel : ViewModel() {
     }
 
     fun scan(version: Version?) {
+        scan(version, force = false)
+    }
+
+    fun rescan(version: Version?) {
+        scan(version, force = true)
+    }
+
+    private fun scan(version: Version?, force: Boolean) {
         val versionName = version?.getVersionName()
-        if (scanJob?.isActive == true && versionName == scannedVersionName) return
+        if (!force && scanJob?.isActive == true && versionName == scannedVersionName) return
 
         scanJob?.cancel()
 

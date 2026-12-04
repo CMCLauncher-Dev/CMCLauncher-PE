@@ -38,5 +38,21 @@ object SeedMapNative {
 
     @Keep
     @JvmStatic
+    external fun findStructures(
+        version: Int,
+        seed: Long,
+        x: Int,
+        z: Int,
+        step: Int,
+        width: Int,
+        height: Int,
+        dimension: Int,
+        type: Int,
+        positions: IntArray,
+        capacity: Int
+    ): Int
+
+    @Keep
+    @JvmStatic
     external fun biomeName(version: Int, id: Int): String?
 }

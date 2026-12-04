@@ -83,7 +83,7 @@ object ForgeNewModMetadataReader : ModMetadataReader {
             val jarVersion = readVersion(zip, modFile)
             val resolvedVersion = mod.version.replace("\${file.jarVersion}", jarVersion ?: "")
             val loaderType = analyzeLoader(toml, mod.modId, loaderACC, defaultLoader)
-            val icon = zip.tryGetIcon(metadata.logoFile)
+            val icon = zip.tryGetIcon(mod.logoFile ?: metadata.logoFile)
             return LocalMod(
                 modFile = modFile,
                 fileSize = FileUtils.sizeOf(modFile),
@@ -185,7 +185,7 @@ object ForgeNewModMetadataReader : ModMetadataReader {
             val jarVersion = readVersionApache(zip, modFile)
             val resolvedVersion = mod.version.replace("\${file.jarVersion}", jarVersion ?: "")
             val loaderType = analyzeLoader(toml, mod.modId, loaderACC, defaultLoader)
-            val icon = zip.tryGetIcon(metadata.logoFile)
+            val icon = zip.tryGetIcon(mod.logoFile ?: metadata.logoFile)
             return LocalMod(
                 modFile = modFile,
                 fileSize = FileUtils.sizeOf(modFile),
@@ -216,13 +216,13 @@ object ForgeNewModMetadataReader : ModMetadataReader {
 
     @Suppress("UNCHECKED_CAST")
     private fun fixAuthorsField(map: MutableMap<String, Any?>) {
-        val mods = map["mods"] as? List<MutableMap<String, Any?>> ?: return
+        val mods = map["mods"] as? List<Map<String, Any?>> ?: return
         for (mod in mods) {
             val authors = mod["authors"]
             when (authors) {
-                is String -> mod["authors"] = parseAuthors(authors)
-                is List<*> -> {}
-                else -> mod["authors"] = emptyList<String>()
+                is String -> (mod as? MutableMap<String, Any?>)?.set("authors", parseAuthors(authors))
+                is List<*> -> Unit
+                else -> (mod as? MutableMap<String, Any?>)?.set("authors", emptyList<String>())
             }
         }
     }

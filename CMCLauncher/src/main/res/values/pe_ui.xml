@@ -201,6 +201,10 @@
     <string name="pe_seedmap_end">The End</string>
     <string name="pe_seedmap_hide_structures">Hide structures</string>
     <string name="pe_seedmap_zoom_in">Zoom in</string>
+    <string name="pe_seedmap_pan_west">West</string>
+    <string name="pe_seedmap_pan_east">East</string>
+    <string name="pe_seedmap_pan_north">North</string>
+    <string name="pe_seedmap_pan_south">South</string>
     <string name="pe_seedmap_zoom_out">Zoom out</string>
     <string name="pe_seedmap_scale">%1$d blocks per pixel</string>
     <string name="pe_seedmap_center">Map center</string>
@@ -325,4 +329,22 @@
     <string name="pe_launch_elapsed">Elapsed %1$02d:%2$02d</string>
     <string name="pe_import_modpack_title">Import modpack</string>
     <string name="pe_import_modpack_detail">Restore an exported modpack archive as a new instance</string>
+    <string name="pe_plugins_title">Plugins</string>
+    <string name="pe_plugins_import">Import plugin (.zip)</string>
+    <string name="pe_plugins_import_done">Plugin imported</string>
+    <string name="pe_plugins_import_failed">Import failed</string>
+    <string name="pe_plugins_empty">No plugins installed yet. Import a .zip package to get started.</string>
+    <string name="pe_plugins_installed">Installed plugins</string>
+    <string name="pe_plugins_uninstall">Remove</string>
+    <string name="pe_plugins_unusable">unavailable</string>
+    <string name="pe_plugins_load_failed">Plugin could not be loaded</string>
+    <string name="pe_plugins_confirm_delete">Remove plugin “%1$s”?</string>
+    <string name="pe_plugins_store">Plugin store</string>
+    <string name="pe_plugins_store_url">Store address, e.g. https://plugins.example.com</string>
+    <string name="pe_plugins_store_save">Save</string>
+    <string name="pe_plugins_store_saved">Store address saved</string>
+    <string name="pe_plugins_store_refresh">Browse</string>
+    <string name="pe_plugins_store_empty">No plugins on this store yet</string>
+    <string name="pe_plugins_install_done">Plugin installed</string>
+    <string name="pe_plugins_install_failed">Install failed</string>
 </resources>

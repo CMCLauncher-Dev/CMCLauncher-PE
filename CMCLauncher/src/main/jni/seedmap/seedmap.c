@@ -3,15 +3,22 @@
  * @brief Native implementation of the Minecraft seed map renderer
  *        Minecraft 种子地图渲染器的原生实现
  *
- * This JNI module renders a biome map for a given world seed and also locates
- * world structures (villages, strongholds, etc.) within the requested region.
- * It is used by the seed map feature of the launcher.
- * 本 JNI 模块为给定的世界种子渲染生物群系地图，并定位请求区域内的
- * 世界结构（村庄、要塞等）。它被启动器的种子地图功能使用。
+ * The renderer produces biome colours for a rectangular world region and,
+ * separately, the structures that fall inside it. Biome generation is
+ * inherently serial per column, so the work is split across CPU cores by
+ * assigning independent row ranges to each worker. Structure search is
+ * exposed as its own entry point so the Java layer can reuse a finished
+ * biome raster and only refresh the markers.
+ * 渲染器为一个矩形世界区域生成生物群系颜色，并单独产出该区域内的结构。
+ * 生物群系生成在每列上是串行的，因此按行区间把工作分配给多个线程。
+ * 结构搜索作为独立入口暴露，便于 Java 层复用已完成的生物群系栅格，
+ * 只在需要时刷新标记。
  */
 #include <jni.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+#include <pthread.h>
 #include "cubiomes/finders.h"
 #include "cubiomes/util.h"
 
@@ -36,6 +43,26 @@ static const int structures[] = {
 // 已定位的结构：其 x/z 坐标及其类型索引
 typedef struct { jint x, z, type; } MapStructure;
 
+// Work item for one worker thread: an inclusive row range of the raster.
+// 单个工作线程的任务：栅格中一段连续的行区间（含首尾）。
+typedef struct
+{
+    int mc;
+    uint64_t seed;
+    int dimension;
+    int originX;
+    int originZ;
+    int step;
+    int width;
+    int startRow;
+    int endRow;
+    int biomeScale;
+    const unsigned char (*colors)[3];
+    unsigned char *biomes;
+    unsigned char *pixels;
+    int failed;
+} RowTask;
+
 // Number of supported versions
 // 支持的版本数量
 static int version_count(void)
@@ -55,6 +82,82 @@ static int floor_div(int value, int divisor)
 static int inside(Pos p, int x, int z, int span_x, int span_z)
 {
     return p.x >= x && p.z >= z && p.x < x + span_x && p.z < z + span_z;
+}
+
+// Render the biome rows assigned to this task.
+// Each worker owns its own Generator and cache, so rows are fully
+// independent and no locking is needed.
+// 渲染分配给本任务的行。每个线程持有独立的 Generator 与缓存，
+// 因此各行完全独立，无需加锁。
+static void *render_rows(void *raw)
+{
+    RowTask *task = (RowTask *)raw;
+    Generator generator;
+    setupGenerator(&generator, task->mc, 0);
+    applySeed(&generator, task->dimension, task->seed);
+
+    Range sample = {task->biomeScale, 0, 0, 1, 1, 64 / task->biomeScale, 1};
+    int *cache = allocCache(&generator, sample);
+    if (!cache)
+    {
+        task->failed = 1;
+        return NULL;
+    }
+
+    int previous_z = 0;
+    for (int row = task->startRow; row <= task->endRow; row++)
+    {
+        sample.z = floor_div(task->originZ + row * task->step + task->step / 2, task->biomeScale);
+        if (row > task->startRow && sample.z == previous_z)
+        {
+            memcpy(task->biomes + row * task->width, task->biomes + (row - 1) * task->width,
+                (size_t)task->width);
+            memcpy(task->pixels + 4 * row * task->width, task->pixels + 4 * (row - 1) * task->width,
+                (size_t)(4 * task->width));
+            continue;
+        }
+        previous_z = sample.z;
+        int previous_x = 0;
+        int id = 0;
+        for (int col = 0; col < task->width; col++)
+        {
+            sample.x = floor_div(task->originX + col * task->step + task->step / 2, task->biomeScale);
+            if (col == 0 || sample.x != previous_x)
+            {
+                if (genBiomes(&generator, cache, sample) != 0 || cache[0] < 0 || cache[0] >= 256)
+                {
+                    task->failed = 1;
+                    break;
+                }
+                id = cache[0];
+                previous_x = sample.x;
+            }
+            int pixel = row * task->width + col;
+            task->biomes[pixel] = (unsigned char)id;
+            task->pixels[4 * pixel] = task->colors[id][2];
+            task->pixels[4 * pixel + 1] = task->colors[id][1];
+            task->pixels[4 * pixel + 2] = task->colors[id][0];
+            task->pixels[4 * pixel + 3] = (unsigned char)255;
+        }
+        if (task->failed)
+            break;
+    }
+    free(cache);
+    return NULL;
+}
+
+// Number of worker threads: all available cores.
+// 工作线程数量：使用全部可用核心。
+static int worker_count(int rows)
+{
+    int cores = (int)sysconf(_SC_NPROCESSORS_ONLN);
+    if (cores < 1)
+        cores = 1;
+    if (cores > rows)
+        cores = rows;
+    if (cores > 16)
+        cores = 16;
+    return cores;
 }
 
 // Find structures of the given type within the region, up to capacity.
@@ -120,13 +223,78 @@ static int find_structures(Generator *generator, int mc, uint64_t seed, int x, i
     return count;
 }
 
-// Render a biome map and locate structures for the given seed/region.
-// Fills the pixels (RGBA) and biomes (id) arrays, and optionally the
-// positions array with located structures. Returns the number of structures
-// found, or a negative value on error.
-// 为给定的种子/区域渲染生物群系地图并定位结构。
-// 填充 pixels（RGBA）和 biomes（id）数组，并可选地填充 positions 数组
-// 以包含已定位的结构。返回找到的结构数量，出错时返回负值。
+// Copy the located structures into the Java int array as x, z, type triples.
+// 将定位到的结构以 x、z、type 三元组写入 Java 的 int 数组。
+static int publish_structures(JNIEnv *env, jintArray positions, MapStructure *found, int count)
+{
+    if (count <= 0)
+        return count;
+    jint *flat = (jint *)malloc((size_t)count * 3 * sizeof(jint));
+    if (!flat)
+        return -1;
+    for (int i = 0; i < count; i++)
+    {
+        flat[i * 3] = found[i].x;
+        flat[i * 3 + 1] = found[i].z;
+        flat[i * 3 + 2] = found[i].type;
+    }
+    (*env)->SetIntArrayRegion(env, positions, 0, count * 3, flat);
+    free(flat);
+    return count;
+}
+
+// Locate structures only, assuming the caller already has the biome raster.
+// 仅定位结构，假定调用方已持有生物群系栅格。
+JNIEXPORT jint JNICALL
+Java_com_cmc_launcher_game_seedmap_SeedMapNative_findStructures(
+    JNIEnv *env, jclass clazz,
+    jint version, jlong seed, jint x, jint z, jint step,
+    jint width, jint height, jint dimension, jint type,
+    jintArray positions, jint capacity)
+{
+    (void) clazz;
+    if (version < 0 || version >= version_count())
+        return -1;
+    if (step < 1 || width < 1 || height < 1 || capacity <= 0)
+        return -1;
+
+    int mc = versions[version];
+    Generator generator;
+    setupGenerator(&generator, mc, 0);
+    applySeed(&generator, dimension, (uint64_t)seed);
+
+    MapStructure *found = (MapStructure *)calloc((size_t)capacity, sizeof(MapStructure));
+    if (!found)
+        return -1;
+
+    int span_x = width * step;
+    int span_z = height * step;
+    int count;
+    if (type != -3)
+    {
+        count = find_structures(&generator, mc, (uint64_t)seed, x, z,
+            span_x, span_z, type, found, capacity);
+    }
+    else
+    {
+        count = find_structures(&generator, mc, (uint64_t)seed, x, z,
+            span_x, span_z, -2, found, capacity);
+        for (int i = 0; i < (int)(sizeof(structures) / sizeof(structures[0])) && count < capacity; i++)
+            count += find_structures(&generator, mc, (uint64_t)seed, x, z,
+                span_x, span_z, i, found + count, capacity - count);
+    }
+
+    count = publish_structures(env, positions, found, count);
+    free(found);
+    return count;
+}
+
+// Render a biome map for the given seed/region across all CPU cores.
+// Fills the pixels (RGBA) and biomes (id) arrays. When type is not -1
+// the structures are located as well; type == -3 means all structures.
+// 使用全部 CPU 核心为给定的种子/区域渲染生物群系地图。
+// 填充 pixels（RGBA）和 biomes（id）数组。type 不为 -1 时同时定位结构；
+// type == -3 表示全部结构。
 JNIEXPORT jint JNICALL
 Java_com_cmc_launcher_game_seedmap_SeedMapNative_render(
     JNIEnv *env, jclass clazz,
@@ -139,17 +307,11 @@ Java_com_cmc_launcher_game_seedmap_SeedMapNative_render(
         return -1;
     if (step < 1 || width < 1 || height < 1)
         return -1;
+
     int mc = versions[version];
-    Generator generator;
-    setupGenerator(&generator, mc, 0);
-    applySeed(&generator, dimension, (uint64_t)seed);
     unsigned char colors[256][3];
     initBiomeColors(colors);
-    int biome_scale = dimension == DIM_END ? 16 : 4;
-    Range sample = {biome_scale, 0, 0, 1, 1, 64 / biome_scale, 1};
-    int *cache = allocCache(&generator, sample);
-    if (!cache)
-        return -1;
+
     unsigned char *biome_out = (unsigned char *)(*env)->GetByteArrayElements(env, biomes, NULL);
     unsigned char *pixel_out = (unsigned char *)(*env)->GetByteArrayElements(env, pixels, NULL);
     if (!biome_out || !pixel_out)
@@ -158,82 +320,94 @@ Java_com_cmc_launcher_game_seedmap_SeedMapNative_render(
             (*env)->ReleaseByteArrayElements(env, biomes, (jbyte *)biome_out, JNI_ABORT);
         if (pixel_out)
             (*env)->ReleaseByteArrayElements(env, pixels, (jbyte *)pixel_out, JNI_ABORT);
-        free(cache);
         return -1;
     }
-    int status = 0;
-    int previous_z = 0;
-    for (int row = 0; row < height && status == 0; row++)
+
+    int biome_scale = dimension == DIM_END ? 16 : 4;
+    int workers = worker_count(height);
+
+    Generator generator;
+    setupGenerator(&generator, mc, 0);
+    applySeed(&generator, dimension, (uint64_t)seed);
+
+    RowTask tasks[16];
+    pthread_t threads[16];
+    int started = 0;
+    int rowsPerWorker = height / workers;
+    int remainder = height % workers;
+    int cursor = 0;
+    for (int i = 0; i < workers; i++)
     {
-        sample.z = floor_div(z + row * step + step / 2, biome_scale);
-        if (row > 0 && sample.z == previous_z)
-        {
-            memcpy(biome_out + row * width, biome_out + (row - 1) * width, (size_t)width);
-            memcpy(pixel_out + 4 * row * width, pixel_out + 4 * (row - 1) * width, (size_t)(4 * width));
+        int rows = rowsPerWorker + (i < remainder ? 1 : 0);
+        if (rows <= 0)
             continue;
-        }
-        previous_z = sample.z;
-        int previous_x = 0;
-        int id = 0;
-        for (int col = 0; col < width; col++)
+        RowTask *task = &tasks[started];
+        task->mc = mc;
+        task->seed = (uint64_t)seed;
+        task->dimension = dimension;
+        task->originX = x;
+        task->originZ = z;
+        task->step = step;
+        task->width = width;
+        task->startRow = cursor;
+        task->endRow = cursor + rows - 1;
+        task->biomeScale = biome_scale;
+        task->colors = (const unsigned char (*)[3])colors;
+        task->biomes = biome_out;
+        task->pixels = pixel_out;
+        task->failed = 0;
+        if (pthread_create(&threads[started], NULL, render_rows, task) != 0)
         {
-            sample.x = floor_div(x + col * step + step / 2, biome_scale);
-            if (col == 0 || sample.x != previous_x)
-            {
-                if (genBiomes(&generator, cache, sample) != 0 || cache[0] < 0 || cache[0] >= 256)
-                {
-                    status = -1;
-                    break;
-                }
-                id = cache[0];
-                previous_x = sample.x;
-            }
-            int pixel = row * width + col;
-            biome_out[pixel] = (unsigned char)id;
-            pixel_out[4 * pixel] = colors[id][2];
-            pixel_out[4 * pixel + 1] = colors[id][1];
-            pixel_out[4 * pixel + 2] = colors[id][0];
-            pixel_out[4 * pixel + 3] = (unsigned char)255;
+            render_rows(task);
+            threads[started] = 0;
         }
+        started++;
+        cursor += rows;
     }
-    free(cache);
-    (*env)->ReleaseByteArrayElements(env, biomes, (jbyte *)biome_out, status == 0 ? 0 : JNI_ABORT);
-    (*env)->ReleaseByteArrayElements(env, pixels, (jbyte *)pixel_out, status == 0 ? 0 : JNI_ABORT);
-    if (status != 0)
+
+    for (int i = 0; i < started; i++)
+    {
+        if (threads[i])
+            pthread_join(threads[i], NULL);
+    }
+
+    int failed = 0;
+    for (int i = 0; i < started; i++)
+    {
+        if (tasks[i].failed)
+            failed = 1;
+    }
+
+    (*env)->ReleaseByteArrayElements(env, biomes, (jbyte *)biome_out, failed ? JNI_ABORT : 0);
+    (*env)->ReleaseByteArrayElements(env, pixels, (jbyte *)pixel_out, failed ? JNI_ABORT : 0);
+    if (failed)
         return -1;
-    if (capacity <= 0)
+
+    if (type == -1 || capacity <= 0)
         return 0;
+
     MapStructure *found = (MapStructure *)calloc((size_t)capacity, sizeof(MapStructure));
     if (!found)
         return -1;
+
     int span_x = width * step;
     int span_z = height * step;
     int count;
     if (type != -3)
-        count = find_structures(&generator, mc, (uint64_t)seed, x, z, span_x, span_z, type, found, capacity);
+    {
+        count = find_structures(&generator, mc, (uint64_t)seed, x, z,
+            span_x, span_z, type, found, capacity);
+    }
     else
     {
-        count = find_structures(&generator, mc, (uint64_t)seed, x, z, span_x, span_z, -2, found, capacity);
+        count = find_structures(&generator, mc, (uint64_t)seed, x, z,
+            span_x, span_z, -2, found, capacity);
         for (int i = 0; i < (int)(sizeof(structures) / sizeof(structures[0])) && count < capacity; i++)
-            count += find_structures(&generator, mc, (uint64_t)seed, x, z, span_x, span_z, i, found + count, capacity - count);
+            count += find_structures(&generator, mc, (uint64_t)seed, x, z,
+                span_x, span_z, i, found + count, capacity - count);
     }
-    if (count > 0)
-    {
-        jint *flat = (jint *)malloc((size_t)count * 3 * sizeof(jint));
-        if (flat)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                flat[i * 3] = found[i].x;
-                flat[i * 3 + 1] = found[i].z;
-                flat[i * 3 + 2] = found[i].type;
-            }
-            (*env)->SetIntArrayRegion(env, positions, 0, count * 3, flat);
-            free(flat);
-        }
-        else
-            count = -1;
-    }
+
+    count = publish_structures(env, positions, found, count);
     free(found);
     return count;
 }

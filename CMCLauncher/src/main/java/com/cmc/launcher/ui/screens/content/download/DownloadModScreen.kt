@@ -122,6 +122,9 @@ fun DownloadModScreen(
                         key = addonKey,
                         eventViewModel = eventViewModel,
                         installedChecker = installedViewModel::checkVersion,
+                        onRefreshInstalled = {
+                            installedViewModel.rescan(VersionsManager.currentVersion.value)
+                        },
                         onItemClicked = { classes, version, _, deps ->
                             operation = if (isUsingMobileData(context)) {
                                 DownloadSingleOperation.WarningForMobileData(classes, version, deps)

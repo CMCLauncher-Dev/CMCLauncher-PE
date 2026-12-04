@@ -201,6 +201,10 @@
     <string name="pe_seedmap_end">終界</string>
     <string name="pe_seedmap_hide_structures">隱藏結構</string>
     <string name="pe_seedmap_zoom_in">放大</string>
+    <string name="pe_seedmap_pan_west">西移</string>
+    <string name="pe_seedmap_pan_east">東移</string>
+    <string name="pe_seedmap_pan_north">北移</string>
+    <string name="pe_seedmap_pan_south">南移</string>
     <string name="pe_seedmap_zoom_out">縮小</string>
     <string name="pe_seedmap_scale">每像素 %1$d 格</string>
     <string name="pe_seedmap_center">地圖中心</string>
@@ -325,4 +329,22 @@
     <string name="pe_launch_elapsed">已用時 %1$02d:%2$02d</string>
     <string name="pe_import_modpack_title">匯入模組包</string>
     <string name="pe_import_modpack_detail">把匯出的模組包壓縮檔還原成新實例</string>
+    <string name="pe_plugins_title">外掛</string>
+    <string name="pe_plugins_import">匯入外掛（.zip）</string>
+    <string name="pe_plugins_import_done">外掛已匯入</string>
+    <string name="pe_plugins_import_failed">匯入失敗</string>
+    <string name="pe_plugins_empty">還沒有安裝外掛。匯入一個 .zip 包即可使用。</string>
+    <string name="pe_plugins_installed">已安裝外掛</string>
+    <string name="pe_plugins_uninstall">解除安裝</string>
+    <string name="pe_plugins_unusable">無法使用</string>
+    <string name="pe_plugins_load_failed">外掛載入失敗</string>
+    <string name="pe_plugins_confirm_delete">確定解除安裝「%1$s」？</string>
+    <string name="pe_plugins_store">外掛商店</string>
+    <string name="pe_plugins_store_url">商店位址，例如 https://plugins.example.com</string>
+    <string name="pe_plugins_store_save">儲存位址</string>
+    <string name="pe_plugins_store_saved">商店位址已儲存</string>
+    <string name="pe_plugins_store_refresh">瀏覽商店</string>
+    <string name="pe_plugins_store_empty">商店裡還沒有外掛</string>
+    <string name="pe_plugins_install_done">外掛已安裝</string>
+    <string name="pe_plugins_install_failed">安裝失敗</string>
 </resources>

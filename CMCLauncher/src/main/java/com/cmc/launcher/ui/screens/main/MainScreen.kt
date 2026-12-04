@@ -81,6 +81,8 @@ import com.cmc.launcher.ui.screens.content.LauncherScreen
 import com.cmc.launcher.ui.screens.content.LogViewScreen
 import com.cmc.launcher.ui.screens.content.ToolboxScreen
 import com.cmc.launcher.ui.screens.content.seedmap.SeedMapScreen
+import com.cmc.launcher.ui.screens.content.plugins.PluginScreen
+import com.cmc.launcher.ui.screens.content.plugins.PluginsScreen
 import com.cmc.launcher.ui.screens.content.settings.GlobalVersionSettingScreen
 import com.cmc.launcher.ui.screens.content.MultiplayerScreen
 import com.cmc.launcher.ui.screens.content.SettingsScreen
@@ -242,6 +244,18 @@ fun MainScreen(
                             screenBackStackModel.mainScreen.removeAndNavigateTo(
                                 removes = screenBackStackModel.clearBeforeNavKeys,
                                 screenKey = NormalNavKey.Toolbox
+                            )
+                        }
+                    ),
+                    NavDestination(
+                        title = stringResource(R.string.pe_plugins_title),
+                        icon = R.drawable.ic_extension_outlined,
+                        selected = mainScreenKey is NormalNavKey.Plugins ||
+                            mainScreenKey is NormalNavKey.PluginScreen,
+                        onClick = {
+                            screenBackStackModel.mainScreen.removeAndNavigateTo(
+                                removes = screenBackStackModel.clearBeforeNavKeys,
+                                screenKey = NormalNavKey.Plugins
                             )
                         }
                     ),
@@ -514,6 +528,21 @@ private fun NavigationUI(
                 }
                 entry<NormalNavKey.GlobalVersion> { key ->
                     GlobalVersionSettingScreen(
+                        screenKey = key,
+                        currentKey = screenBackStackModel.mainScreen.currentKey
+                    )
+                }
+                entry<NormalNavKey.Plugins> { key ->
+                    PluginsScreen(
+                        screenKey = key,
+                        currentKey = screenBackStackModel.mainScreen.currentKey,
+                        onOpenPlugin = { id ->
+                            screenBackStackModel.mainScreen.navigateTo(NormalNavKey.PluginScreen(id))
+                        }
+                    )
+                }
+                entry<NormalNavKey.PluginScreen> { key ->
+                    PluginScreen(
                         screenKey = key,
                         currentKey = screenBackStackModel.mainScreen.currentKey
                     )

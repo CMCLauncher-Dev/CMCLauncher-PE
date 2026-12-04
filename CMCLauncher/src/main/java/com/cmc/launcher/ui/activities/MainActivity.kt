@@ -149,6 +149,7 @@ class MainActivity : BaseAppCompatActivity() {
 
         lifecycleScope.launch(Dispatchers.IO) {
             PluginLoader.loadAllPlugins(this@MainActivity, false)
+            com.cmc.launcher.game.plugin.host.PluginHost.load(this@MainActivity)
         }
         refreshData()
 

@@ -24,7 +24,10 @@ data class SeedMapRender(
     val originZ: Int,
     val center: SeedMapPoint,
     val blocksPerSample: Int,
-    val scale: Int
+    val scale: Int,
+    val dimension: SeedMapDimension,
+    val version: Int,
+    val seed: Long
 ) {
 
     fun biomeIdAt(rasterColumn: Int, rasterRow: Int): Int {
@@ -54,6 +57,8 @@ object SeedMap {
     const val ALL_STRUCTURES = 16
     const val HIDE_STRUCTURES = 0
     const val STRONGHOLD = 1
+
+    const val HIDE_STRUCTURES_NATIVE = -1
 
     const val WORLD_LIMIT = 29_999_984
     const val MIN_SCALE = 2
@@ -167,19 +172,23 @@ object SeedMap {
         if (!supportsStructure(version, structureIndex, dimension)) return null
         if (scale < MIN_SCALE || scale > MAX_SCALE) return null
         if (width < 1 || height < 1) return null
+
         val clamped = clampCenter(center, scale, width, height)
         val originX = clamped.x - width * scale / 2
         val originZ = clamped.z - height * scale / 2
+
         val pixels = ByteArray(width * height * 4)
         val biomes = ByteArray(width * height)
         val capacity = 4096
         val positions = IntArray(capacity * 3)
+
         val nativeType = when (structureIndex) {
             ALL_STRUCTURES -> -3
-            HIDE_STRUCTURES -> -1
+            HIDE_STRUCTURES -> HIDE_STRUCTURES_NATIVE
             STRONGHOLD -> -2
             else -> structureIndex - 2
         }
+
         val count = SeedMapNative.render(
             version,
             seed,
@@ -196,6 +205,7 @@ object SeedMap {
             capacity
         )
         if (count < 0) return null
+
         val found = ArrayList<SeedMapStructure>(count.coerceAtMost(capacity))
         for (index in 0 until count.coerceAtMost(capacity)) {
             found.add(
@@ -220,7 +230,10 @@ object SeedMap {
             originZ = originZ,
             center = clamped,
             blocksPerSample = scale,
-            scale = scale
+            scale = scale,
+            dimension = dimension,
+            version = version,
+            seed = seed
         )
     }
 
@@ -231,11 +244,7 @@ object SeedMap {
         }
     }
 
-    fun structureLabel(type: Int): String {
-        if (type == STRONGHOLD) return structureNames[STRONGHOLD]
-        val index = type - 2
-        return structureNames.getOrNull(index) ?: ""
-    }
+    fun structureLabel(type: Int): String = structureNames.getOrNull(type) ?: ""
 
     private fun distanceSquared(structure: SeedMapStructure, center: SeedMapPoint): Long {
         val x = structure.x.toLong() - center.x
@@ -243,7 +252,7 @@ object SeedMap {
         return x * x + z * z
     }
 
-    private fun drawMarker(
+    internal fun drawMarker(
         pixels: ByteArray,
         width: Int,
         height: Int,

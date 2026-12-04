@@ -201,6 +201,10 @@
     <string name="pe_seedmap_end">末地</string>
     <string name="pe_seedmap_hide_structures">隐藏结构</string>
     <string name="pe_seedmap_zoom_in">放大</string>
+    <string name="pe_seedmap_pan_west">西移</string>
+    <string name="pe_seedmap_pan_east">东移</string>
+    <string name="pe_seedmap_pan_north">北移</string>
+    <string name="pe_seedmap_pan_south">南移</string>
     <string name="pe_seedmap_zoom_out">缩小</string>
     <string name="pe_seedmap_scale">每像素 %1$d 格</string>
     <string name="pe_seedmap_center">地图中心</string>
@@ -325,4 +329,22 @@
     <string name="pe_launch_elapsed">已用时 %1$02d:%2$02d</string>
     <string name="pe_import_modpack_title">导入整合包</string>
     <string name="pe_import_modpack_detail">把导出的整合包压缩包还原成新实例</string>
+    <string name="pe_plugins_title">插件</string>
+    <string name="pe_plugins_import">导入插件（.zip）</string>
+    <string name="pe_plugins_import_done">插件已导入</string>
+    <string name="pe_plugins_import_failed">导入失败</string>
+    <string name="pe_plugins_empty">还没有安装插件。导入一个 .zip 包即可使用。</string>
+    <string name="pe_plugins_installed">已安装插件</string>
+    <string name="pe_plugins_uninstall">卸载</string>
+    <string name="pe_plugins_unusable">不可用</string>
+    <string name="pe_plugins_load_failed">插件加载失败</string>
+    <string name="pe_plugins_confirm_delete">确定卸载“%1$s”？</string>
+    <string name="pe_plugins_store">插件商店</string>
+    <string name="pe_plugins_store_url">商店地址，例如 https://plugins.example.com</string>
+    <string name="pe_plugins_store_save">保存地址</string>
+    <string name="pe_plugins_store_saved">商店地址已保存</string>
+    <string name="pe_plugins_store_refresh">浏览商店</string>
+    <string name="pe_plugins_store_empty">商店里还没有插件</string>
+    <string name="pe_plugins_install_done">插件已安装</string>
+    <string name="pe_plugins_install_failed">安装失败</string>
 </resources>

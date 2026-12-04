@@ -91,9 +91,9 @@ include $(BUILD_SHARED_LIBRARY)
 
 include $(CLEAR_VARS)
 LOCAL_MODULE := seedmap
-LOCAL_CFLAGS += -O3 -fwrapv -std=gnu11 -Wno-unused-parameter -Wno-sign-compare
+LOCAL_CFLAGS += -O3 -fwrapv -std=gnu11 -pthread -Wno-unused-parameter -Wno-sign-compare
 LOCAL_C_INCLUDES := $(HERE_PATH)/seedmap
-LOCAL_LDLIBS := -llog -lm
+LOCAL_LDLIBS := -llog -lm -pthread
 LOCAL_SRC_FILES := \
     seedmap/seedmap.c \
     seedmap/cubiomes/biomes.c \
