@@ -347,4 +347,6 @@
     <string name="pe_plugins_store_empty">商店里还没有插件</string>
     <string name="pe_plugins_install_done">插件已安装</string>
     <string name="pe_plugins_install_failed">安装失败</string>
+    <string name="pe_update_cancelled">已取消下载</string>
+    <string name="pe_update_busy">正在下载中，请稍后</string>
 </resources>

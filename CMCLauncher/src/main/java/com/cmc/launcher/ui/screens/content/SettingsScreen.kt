@@ -30,6 +30,8 @@ import com.cmc.launcher.game.update.UpdateRelease
 import com.cmc.launcher.setting.enums.UpdateChannel
 import com.cmc.launcher.ui.components.SimpleAlertDialog
 import kotlinx.coroutines.Dispatchers
+import com.cmc.launcher.utils.logging.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -236,10 +238,30 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
                         iconRes = R.drawable.ic_autorenew,
                         endIconRes = R.drawable.ic_arrow_right_rounded,
                         onClick = {
+                            if (updateDownload != null) {
+                                Toast.makeText(
+                                    context,
+                                    R.string.pe_update_busy,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                return@CmcListAction
+                            }
                             scope.launch {
                                 val preferLite = !BuildConfig.BUNDLE_JRE
-                                val release = withContext(Dispatchers.IO) {
-                                    UpdateChecker.latest(channel, preferLite)
+                                val release = try {
+                                    withContext(Dispatchers.IO) {
+                                        UpdateChecker.latest(channel, preferLite)
+                                    }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Throwable) {
+                                    Logger.warning("Settings", "Update check failed", error)
+                                    Toast.makeText(
+                                        context,
+                                        R.string.pe_update_check_failed,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                    return@launch
                                 }
                                 if (release == null) {
                                     Toast.makeText(context, R.string.pe_update_check_failed, Toast.LENGTH_SHORT).show()

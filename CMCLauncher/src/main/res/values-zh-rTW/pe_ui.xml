@@ -347,4 +347,6 @@
     <string name="pe_plugins_store_empty">商店裡還沒有外掛</string>
     <string name="pe_plugins_install_done">外掛已安裝</string>
     <string name="pe_plugins_install_failed">安裝失敗</string>
+    <string name="pe_update_cancelled">已取消下載</string>
+    <string name="pe_update_busy">正在下載中，請稍後</string>
 </resources>
