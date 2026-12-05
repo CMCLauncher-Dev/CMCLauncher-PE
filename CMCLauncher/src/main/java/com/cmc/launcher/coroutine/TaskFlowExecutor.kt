@@ -20,18 +20,37 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "TaskFlowExecutor"
 
+/**
+ * 任务流执行器，按阶段（Phase）顺序执行一系列任务。
+ * 每个阶段包含一组 [TitledTask]，阶段内任务依次执行，阶段之间按添加顺序执行。
+ * 支持同步执行（[executePhases]）和异步执行（[executePhasesAsync]），以及取消操作。
+ *
+ * A task flow executor that runs a series of tasks in phases, in order.
+ * Each phase contains a group of [TitledTask]; tasks within a phase run sequentially,
+ * and phases run in the order they were added.
+ * Supports synchronous execution ([executePhases]), asynchronous execution ([executePhasesAsync]), and cancellation.
+ */
 class TaskFlowExecutor(
     private val scope: CoroutineScope
 ) {
 
+    /**
+     * 任务阶段，包含一组任务及阶段完成后的回调。
+     *
+     * A task phase, containing a group of tasks and a callback for after the phase completes.
+     */
     data class TaskPhase(
+        /** 阶段内的任务列表 / List of tasks in the phase */
         val tasks: List<TitledTask>,
+        /** 阶段完成后的回调（可为空） / Callback after the phase completes (nullable) */
         val onComplete: (suspend () -> Unit)? = null
     )
 
     private val phases: MutableList<TaskPhase> = mutableListOf()
 
     private val _tasksFlow: MutableStateFlow<List<TitledTask>> = MutableStateFlow(emptyList())
+
+    /** 当前阶段的任务列表（供 UI 观察） / Current phase's task list (for UI observation) */
     val tasksFlow = _tasksFlow.asStateFlow()
 
     private var job: Job? = null
@@ -40,19 +59,29 @@ class TaskFlowExecutor(
 
     private var currentPhaseIndex: Int = -1
 
+    /** 获取下一个阶段，并推进阶段索引 / Get the next phase and advance the phase index */
     private fun getNextPhase(): TaskPhase? {
         currentPhaseIndex++
         return phases.getOrNull(currentPhaseIndex)
     }
 
+    /** 添加一个阶段 / Add a single phase */
     fun addPhase(phase: TaskPhase) {
         phases.add(phase)
     }
 
+    /** 批量添加多个阶段 / Add multiple phases at once */
     fun addPhases(phases: List<TaskPhase>) {
         this.phases.addAll(phases)
     }
 
+    /**
+     * 同步执行所有阶段。
+     *
+     * @param onComplete 所有阶段成功完成后的回调 / Callback after all phases complete successfully
+     * @param onError 发生异常时的回调 / Callback when an exception occurs
+     * @param onCancel 任务流被取消时的回调 / Callback when the task flow is cancelled
+     */
     suspend fun executePhases(
         onComplete: () -> Unit = {},
         onError: (Throwable) -> Unit = {},
@@ -117,6 +146,14 @@ class TaskFlowExecutor(
         onComplete()
     }
 
+    /**
+     * 异步执行所有阶段（在 [scope] 中启动协程）。
+     *
+     * @param onStart 开始执行前的回调 / Callback before execution starts
+     * @param onComplete 所有阶段成功完成后的回调 / Callback after all phases complete successfully
+     * @param onError 发生异常时的回调 / Callback when an exception occurs
+     * @param onCancel 任务流被取消时的回调 / Callback when the task flow is cancelled
+     */
     fun executePhasesAsync(
         onStart: suspend () -> Unit = {},
         onComplete: () -> Unit = {},
@@ -135,8 +172,10 @@ class TaskFlowExecutor(
         }
     }
 
+    /** 是否正在执行 / Whether execution is in progress */
     fun isRunning(): Boolean = job != null
 
+    /** 取消当前任务流，清理所有状态 / Cancel the current task flow and clean up all state */
     fun cancel() {
 
         currentTaskJob?.cancel()
@@ -150,6 +189,13 @@ class TaskFlowExecutor(
     }
 }
 
+/**
+ * 构建一个任务阶段的辅助函数。
+ * 通过 [builderAction] 以 DSL 方式向任务列表中添加任务。
+ *
+ * A helper function to build a task phase.
+ * Adds tasks to the task list in a DSL style via [builderAction].
+ */
 fun buildPhase(
     onComplete: (suspend () -> Unit)? = null,
     builderAction: MutableList<TitledTask>.() -> Unit
