@@ -3,6 +3,13 @@ package com.cmc.launcher.coroutine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
+/**
+ * 合并 6 个 Flow 的扩展函数。
+ * 当任一 Flow 发出新值时，使用 [transform] 将 6 个 Flow 的最新值组合为新的值。
+ *
+ * Extension function to combine 6 Flows.
+ * When any Flow emits a new value, combines the latest values of all 6 Flows using [transform].
+ */
 @Suppress("UNCHECKED_CAST")
 inline fun <T1, T2, T3, T4, T5, T6, R> combine(
     flow1: Flow<T1>,
@@ -25,6 +32,13 @@ inline fun <T1, T2, T3, T4, T5, T6, R> combine(
     }
 }
 
+/**
+ * 合并 11 个 Flow 的扩展函数。
+ * 当任一 Flow 发出新值时，使用 [transform] 将 11 个 Flow 的最新值组合为新的值。
+ *
+ * Extension function to combine 11 Flows.
+ * When any Flow emits a new value, combines the latest values of all 11 Flows using [transform].
+ */
 @Suppress("UNCHECKED_CAST")
 inline fun <T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, R> combine(
     flow1: Flow<T1>,
