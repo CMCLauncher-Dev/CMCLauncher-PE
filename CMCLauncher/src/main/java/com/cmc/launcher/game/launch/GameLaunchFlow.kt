@@ -310,6 +310,10 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 title = androidText(R.string.main_launch_game)
             ) { _ ->
                 LaunchTiming.mark("jvm_spawn")
+                // 选择游戏日志文件：优先使用游戏目录下的 CMCLauncher/latest_game.log，
+                // 不存在时回退到启动器全局日志目录
+                // Select the game log file: prefer CMCLauncher/latest_game.log under the game directory,
+                // falling back to the launcher's global log directory if it does not exist
                 val gameLog = File(File(version.getGameDir(), "CMCLauncher"), "latest_game.log")
                     .takeIf { it.isFile }
                     ?: File(PathManager.DIR_LAUNCHER_LOGS, "latest_game.log")
