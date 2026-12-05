@@ -207,7 +207,7 @@ object MobileGluesRenderer : ConfigurableRenderer {
             id = "fsr1Setting",
             title = R.string.renderer_config_mg_fsr1_title,
             description = R.string.renderer_config_mg_fsr1_desc,
-            default = 0
+            default = 2
         ) {
             option(0, R.string.generic_disable)
             option(1, R.string.renderer_config_mg_fsr1_ultra_quality)
