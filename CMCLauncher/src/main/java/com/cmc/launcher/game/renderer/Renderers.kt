@@ -4,6 +4,7 @@ import com.cmc.launcher.game.renderer.renderers.CustomRenderer
 import com.cmc.launcher.game.renderer.renderers.FreedrenoRenderer
 import com.cmc.launcher.game.renderer.renderers.GL4ESRenderer
 import com.cmc.launcher.game.renderer.renderers.KopperZinkRenderer
+import com.cmc.launcher.game.renderer.renderers.LTWRenderer
 import com.cmc.launcher.game.renderer.renderers.MobileGluesRenderer
 import com.cmc.launcher.game.renderer.renderers.NGGL4ESRenderer
 import com.cmc.launcher.game.renderer.renderers.PanfrostRenderer
@@ -30,6 +31,7 @@ object Renderers {
 
         addRenderers(
             NGGL4ESRenderer,
+            LTWRenderer,
             GL4ESRenderer,
             KopperZinkRenderer,
             MobileGluesRenderer,
