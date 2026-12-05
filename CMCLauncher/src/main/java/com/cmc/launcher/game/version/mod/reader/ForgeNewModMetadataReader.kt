@@ -1,6 +1,7 @@
 package com.cmc.launcher.game.version.mod.reader
 
 import com.moandjiezana.toml.Toml
+import com.google.gson.JsonObject
 import com.cmc.launcher.game.addons.modloader.ModLoader
 import com.cmc.launcher.game.version.mod.LocalMod
 import com.cmc.launcher.game.version.mod.ModMetadataReader
@@ -13,12 +14,15 @@ import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.apache.commons.io.FileUtils
 import java.io.File
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.jar.Attributes
 import java.util.jar.Manifest
 import java.util.zip.ZipFile as JDKZipFile
+import java.util.zip.ZipInputStream
 
 private const val TAG = "ForgeNewMetadata"
+private const val JARJAR_METADATA = "META-INF/jarjar/metadata.json"
 
 object ForgeNewModMetadataReader : ModMetadataReader {
     private const val ACC_FORGE = 0x01
@@ -46,6 +50,10 @@ object ForgeNewModMetadataReader : ModMetadataReader {
                         defaultLoader = ModLoader.NEOFORGE,
                         modFile = modFile
                     )
+                }.onSuccess { return@withContext it }
+
+                runCatching {
+                    readFromNestedJar(zip, modFile)
                 }.onSuccess { return@withContext it }
 
                 throw UnpackZipException("File $modFile is not a Forge 1.13+ or NeoForge mod.")
@@ -98,6 +106,86 @@ object ForgeNewModMetadataReader : ModMetadataReader {
             )
         }
     }
+
+    private fun readFromNestedJar(zip: JDKZipFile, modFile: File): LocalMod {
+        val metadataEntry = zip.getEntry(JARJAR_METADATA)
+            ?: throw IOException("Jar-in-jar metadata not found")
+        val metadataText = zip.getInputStream(metadataEntry).bufferedReader().use { it.readText() }
+        for (path in nestedJarPaths(metadataText)) {
+            val entry = zip.getEntry(path) ?: continue
+            val bytes = zip.getInputStream(entry).use { it.readBytes() }
+            parseNestedJar(bytes, modFile)?.let { return it }
+        }
+        throw IOException("No nested Forge mod found")
+    }
+
+    private fun readFromNestedJarApache(zip: ZipFile, modFile: File): LocalMod {
+        val metadataEntry = zip.getEntry(JARJAR_METADATA)
+            ?: throw IOException("Jar-in-jar metadata not found")
+        val metadataText = zip.getInputStream(metadataEntry).bufferedReader().use { it.readText() }
+        for (path in nestedJarPaths(metadataText)) {
+            val entry = zip.getEntry(path) ?: continue
+            val bytes = zip.getInputStream(entry).use { it.readBytes() }
+            parseNestedJar(bytes, modFile)?.let { return it }
+        }
+        throw IOException("No nested Forge mod found")
+    }
+
+    private fun nestedJarPaths(metadataText: String): List<String> {
+        val root = runCatching { GSON.fromJson(metadataText, JsonObject::class.java) }
+            .getOrNull() ?: return emptyList()
+        val jars = root.get("jars")?.takeIf { it.isJsonArray }?.asJsonArray ?: return emptyList()
+        return jars.mapNotNull { element ->
+            runCatching {
+                val path = element.asJsonObject.get("path") ?: return@runCatching null
+                if (!path.isJsonPrimitive) null else path.asString
+            }.getOrNull()
+        }
+    }
+
+    private fun parseNestedJar(bytes: ByteArray, modFile: File): LocalMod? {
+        val entries = linkedMapOf<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { stream ->
+            while (true) {
+                val entry = stream.nextEntry ?: break
+                if (!entry.isDirectory) entries[entry.name] = stream.readBytes()
+            }
+        }
+        val neoForgeToml = entries["META-INF/neoforge.mods.toml"]
+        val forgeToml = entries["META-INF/mods.toml"]
+        val tomlText = (neoForgeToml ?: forgeToml)?.toString(Charsets.UTF_8) ?: return null
+        val loaderACC = if (neoForgeToml != null) ACC_NEO_FORGED else ACC_FORGE or ACC_NEO_FORGED
+        val defaultLoader = if (neoForgeToml != null) ModLoader.NEOFORGE else ModLoader.FORGE
+        val toml = Toml().read(tomlText)
+        val tomlMap = toml.toMap() as MutableMap<String, Any?>
+        fixAuthorsField(tomlMap)
+        val metadata = GSON.fromJson(GSON.toJsonTree(tomlMap), ForgeNewModMetadata::class.java)
+            ?: return null
+        if (metadata.mods.isEmpty()) return null
+        val mod = metadata.mods.first()
+        val jarVersion = entries["META-INF/MANIFEST.MF"]?.let { manifestVersion(it) }
+        val resolvedVersion = mod.version.replace("\${file.jarVersion}", jarVersion ?: "")
+        val iconName = mod.logoFile ?: metadata.logoFile
+        return LocalMod(
+            modFile = modFile,
+            fileSize = FileUtils.sizeOf(modFile),
+            id = mod.modId,
+            loader = runCatching {
+                analyzeLoader(toml, mod.modId, loaderACC, defaultLoader)
+            }.getOrDefault(defaultLoader),
+            name = mod.displayName,
+            description = mod.description,
+            version = resolvedVersion,
+            authors = mod.authors ?: emptyList(),
+            icon = iconName?.let { entries[it] },
+            dependencies = parseDependencies(tomlText)
+        )
+    }
+
+    private fun manifestVersion(bytes: ByteArray): String? = runCatching {
+        Manifest(ByteArrayInputStream(bytes)).mainAttributes
+            .getValue(Attributes.Name.IMPLEMENTATION_VERSION)
+    }.getOrNull()
 
     private fun parseDependencies(tomlText: String): Map<String, String> {
         val blocks = Regex("""\[\[dependencies\.[^\]]+]]\s*([\s\S]*?)(?=\[\[|\z)""").findAll(tomlText)
@@ -154,6 +242,10 @@ object ForgeNewModMetadataReader : ModMetadataReader {
                     ModLoader.NEOFORGE,
                     modFile
                 )
+            }.onSuccess { return it }
+
+            runCatching {
+                readFromNestedJarApache(zip, modFile)
             }.onSuccess { return it }
 
             throw IOException("File $modFile is not a Forge 1.13+ or NeoForge mod.")

@@ -52,8 +52,8 @@ import com.cmc.launcher.game.version.installed.SettingState
 import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.installed.VersionConfig
 import com.cmc.launcher.setting.AllSettings
+import com.cmc.launcher.setting.getRamAllocation
 import com.cmc.launcher.setting.unit.floatRange
-import com.cmc.launcher.setting.unit.getOrMin
 import com.cmc.launcher.ui.AndroidStringText
 import com.cmc.launcher.ui.androidText
 import com.cmc.launcher.ui.base.BaseScreen
@@ -384,7 +384,7 @@ private fun GameConfigs(
             position = CardPosition.Middle,
             currentValue = stateful.ramAllocation,
             valueRange = AllSettings.ramAllocation.floatRange.start..getMaxMemoryForSettings(LocalContext.current).toFloat(),
-            defaultValue = AllSettings.ramAllocation.getOrMin(),
+            defaultValue = getRamAllocation(LocalContext.current),
             title = stringResource(R.string.settings_game_java_memory_title),
             summary = stringResource(R.string.settings_game_java_memory_summary),
             suffix = "MB",

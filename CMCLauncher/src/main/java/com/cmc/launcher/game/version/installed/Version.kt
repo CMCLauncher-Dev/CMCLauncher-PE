@@ -15,7 +15,7 @@ import com.cmc.launcher.game.path.getVersionsHome
 import com.cmc.launcher.game.support.touch_controller.VibrationHandler
 import com.cmc.launcher.path.PathManager
 import com.cmc.launcher.setting.AllSettings
-import com.cmc.launcher.setting.unit.getOrMin
+import com.cmc.launcher.setting.findBestRAMAllocation
 import com.cmc.launcher.ui.screens.content.elements.QuickPlay
 import com.cmc.launcher.utils.GSON
 import com.cmc.launcher.utils.file.readText
@@ -142,7 +142,7 @@ class Version(
 
     fun getRamAllocation(context: Context = GlobalContext): Int = versionConfig.ramAllocation.takeIf { it >= 256 }?.let {
         min(it, getMaxMemoryForSettings(context))
-    } ?: AllSettings.ramAllocation.getOrMin()
+    } ?: findBestRAMAllocation(context)
 
     fun getTouchVibrateDuration(): Int? = versionConfig.touchVibrateDuration.takeIf { it >= 80 }
 

@@ -10,16 +10,13 @@ private const val LWJGL_LIB_NAME_ARG = "-Dorg.lwjgl.opengl.libname="
 
 fun loadAllSettings(context: Context, reloadAll: Boolean = false) {
     if (reloadAll) AllSettings.reloadAll()
-    if (AllSettings.ramAllocation.getValue() == null) {
-        val ram = findBestRAMAllocation(context)
-        AllSettings.ramAllocation.save(ram)
-    }
     val jvmArgs = AllSettings.jvmArgs.getValue()
     jvmArgs.splitPreservingQuotes().find { it.startsWith(LWJGL_LIB_NAME_ARG) }?.let { arg ->
         AllSettings.jvmArgs.save(jvmArgs.replace(arg, ""))
     }
 }
-
+fun getRamAllocation(context: Context): Int =
+    AllSettings.ramAllocation.getValue()?.takeIf { it >= 256 } ?: findBestRAMAllocation(context)
 fun findBestRAMAllocation(context: Context): Int {
     if (Architecture.is32BitsDevice) return 696
 

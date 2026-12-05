@@ -24,7 +24,7 @@ import com.cmc.launcher.game.plugin.renderer.RendererPluginManager
 import com.cmc.launcher.path.LibPath
 import com.cmc.launcher.path.PathManager
 import com.cmc.launcher.setting.AllSettings
-import com.cmc.launcher.setting.unit.getOrMin
+import com.cmc.launcher.setting.getRamAllocation
 import com.cmc.launcher.utils.device.Architecture
 import com.cmc.launcher.utils.device.Architecture.ARCH_X86
 import com.cmc.launcher.utils.device.Architecture.is64BitsDevice
@@ -402,7 +402,7 @@ abstract class Launcher(
      */
     protected open fun progressFinalUserArgs(
         args: MutableList<String>,
-        ramAllocation: Int = AllSettings.ramAllocation.getOrMin()
+        ramAllocation: Int = getRamAllocation(GlobalContext)
     ) {
         args.purgeArg("-Xms")
         args.purgeArg("-Xmx")

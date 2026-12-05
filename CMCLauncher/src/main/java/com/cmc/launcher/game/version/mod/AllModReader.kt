@@ -134,7 +134,9 @@ private fun matchReaders(file: File, readers: Array<ModMetadataReader>): List<Mo
             FabricModMetadataReader -> names.contains("fabric.mod.json")
             QuiltModMetadataReader -> names.contains("quilt.mod.json")
             ForgeNewModMetadataReader ->
-                names.contains("META-INF/mods.toml") || names.contains("META-INF/neoforge.mods.toml")
+                names.contains("META-INF/mods.toml") ||
+                    names.contains("META-INF/neoforge.mods.toml") ||
+                    names.contains("META-INF/jarjar/metadata.json")
             ForgeOldModMetadataReader -> names.contains("mcmod.info")
             PackMcMetadataReader -> names.contains("pack.mcmeta")
             OptiFineModReader -> names.any { it.startsWith("optifine/") }
