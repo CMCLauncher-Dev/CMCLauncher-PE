@@ -252,7 +252,10 @@ fun PluginsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
-                    Row(modifier = Modifier.padding(top = Space.xs)) {
+                    Row(
+                        modifier = Modifier.padding(top = Space.xs),
+                        horizontalArrangement = Arrangement.spacedBy(Space.sm)
+                    ) {
                         CmcButton(
                             text = stringResource(R.string.generic_confirm),
                             filled = false,
@@ -262,9 +265,11 @@ fun PluginsScreen(
                                 revision++
                             }
                         )
-                        TextButton(onClick = { pendingDelete = null }) {
-                            Text(stringResource(R.string.generic_cancel))
-                        }
+                        CmcButton(
+                            text = stringResource(R.string.generic_cancel),
+                            filled = false,
+                            onClick = { pendingDelete = null }
+                        )
                     }
                 }
 

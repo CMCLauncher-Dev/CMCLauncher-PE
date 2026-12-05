@@ -298,6 +298,7 @@ fun ChangeSkinDialog(
                 .fillMaxWidth(0.94f),
             contentAlignment = Alignment.Center
         ) {
+            val dialogMaxHeight = maxHeight
             Surface(
                 modifier = Modifier
                     .padding(all = 6.dp)
@@ -320,7 +321,7 @@ Column(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(180.dp)
+                                .weight(1f)
                                 .clip(MaterialTheme.shapes.large)
                                 .background(itemColor(false)),
                             contentAlignment = Alignment.Center
@@ -338,7 +339,7 @@ Column(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f)
+                                .heightIn(max = dialogMaxHeight * 0.45f)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {

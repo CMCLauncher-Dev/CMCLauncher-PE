@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
@@ -210,9 +211,9 @@ private fun DiffItem(diff: ModifyDiffs.Diff) {
 
 @Composable
 private fun DiffChangeItem(label: String, from: String, to: String) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
             text = label,
@@ -221,7 +222,7 @@ private fun DiffChangeItem(label: String, from: String, to: String) {
         TextTransition(
             from = from,
             to = to,
-            style = MaterialTheme.typography.bodyMedium
+            style = MaterialTheme.typography.bodySmall
         )
     }
 }
@@ -274,7 +275,9 @@ fun ModifyVersionOperation(
             ) {
                 BoxWithConstraints(
                     modifier = Modifier
-                        .fillMaxWidth(0.45f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .widthIn(max = 520.dp)
                         .heightIn(max = rememberDialogMaxHeight())
                         .fillMaxHeight(),
                     contentAlignment = Alignment.Center

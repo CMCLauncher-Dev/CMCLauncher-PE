@@ -9,6 +9,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.activity.compose.rememberLauncherForActivityResult
 import java.io.File
@@ -120,12 +124,20 @@ fun GlobalVersionSettingScreen(
                         singleLine = false
                     )
                     FieldLabel(stringResource(R.string.pe_gv_ram))
-                    val ram = AllSettings.ramAllocation.state
+                    val savedRam = remember { AllSettings.ramAllocation.getValue() }
+                    var ramText by remember { mutableStateOf(savedRam?.takeIf { it > 0 }?.toString().orEmpty()) }
                     CmcTextField(
-                        value = ram?.takeIf { it > 0 }?.toString().orEmpty(),
+                        value = ramText,
                         onValueChange = { text ->
-                            val parsed = text.filter { it.isDigit() }.toIntOrNull()
-                            AllSettings.ramAllocation.save(parsed?.takeIf { it >= 256 })
+                            val digits = text.filter { it.isDigit() }.take(6)
+                            ramText = digits
+                            if (digits.isEmpty()) {
+                                AllSettings.ramAllocation.save(null)
+                            } else {
+                                digits.toIntOrNull()?.takeIf { it >= 256 }?.let {
+                                    AllSettings.ramAllocation.save(it)
+                                }
+                            }
                         },
                         placeholder = stringResource(R.string.pe_gv_auto)
                     )

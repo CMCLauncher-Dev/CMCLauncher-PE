@@ -12,6 +12,7 @@ import java.net.URL
 private const val TAG = "PluginStore"
 private const val PREFS = "plugin_store"
 private const val KEY_URL = "store_url"
+private const val DEFAULT_URL = "https://plugin.cmclauncher.org"
 
 /**
  * A plugin entry advertised by the remote plugin store.
@@ -45,11 +46,13 @@ data class StorePlugin(
 object PluginStore {
 
     /** Currently configured store base URL. 当前配置的商店基础地址。 */
-    fun url(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_URL, "")
+    fun url(context: Context): String {
+        val stored = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_URL, DEFAULT_URL)
             .orEmpty()
             .trim()
+        return if (stored.contains("cmcpeplugin.dpdns.org")) DEFAULT_URL else stored
+    }
 
     /** Persists the store base URL. 保存商店基础地址。 */
     fun setUrl(context: Context, value: String) {
