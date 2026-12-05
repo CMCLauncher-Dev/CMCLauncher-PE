@@ -240,10 +240,9 @@ private fun DownloadDialog(
         ) {
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth(
-                        fraction = if (hasDeps) 0.92f else 0.9f
-                    )
-                    .widthIn(min = 320.dp, max = 720.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp)
+                    .widthIn(max = 720.dp)
                     .heightIn(max = rememberDialogMaxHeight())
                     .fillMaxHeight(),
                 contentAlignment = Alignment.Center
@@ -261,95 +260,76 @@ private fun DownloadDialog(
                     Column(
                         modifier = Modifier.padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (hasDeps) {
-                                val listState = rememberLazyListState()
-
-                                LazyColumn(
-                                    modifier = Modifier
-                                        .fadeEdge(state = listState)
-                                        .weight(1f)
-                                        .nonInteractiveScrollbar(
-                                            state = listState.scrollIndicatorState!!,
-                                            orientation = Orientation.Vertical,
-                                        ),
-                                    contentPadding = PaddingValues(vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    state = listState
-                                ) {
-                                    dependencies.takeIf { it.isNotEmpty() }?.let { dependencies ->
-                                        dependencyLayout(
-                                            list = dependencies,
-                                            titleRes = R.string.download_addon_dependency_projects,
-                                            defaultClasses = classes,
-                                            selectedKeys = selectedDependencyKeys,
-                                            onSelectedChange = onDependencySelectedChange,
-                                            installedProjects = installedProjects,
-                                            onDependencyClicked = onDependencyClicked
-                                        )
-                                    }
-                                    optionals.takeIf { it.isNotEmpty() }?.let { optionals ->
-                                        dependencyLayout(
-                                            list = optionals,
-                                            titleRes = R.string.download_addon_optional_projects,
-                                            defaultClasses = classes,
-                                            selectedKeys = selectedDependencyKeys,
-                                            onSelectedChange = onDependencySelectedChange,
-                                            installedProjects = installedProjects,
-                                            onDependencyClicked = onDependencyClicked
-                                        )
-                                    }
-                                }
-                            }
-
-                            Column(
-                                modifier = Modifier.weight(1f)
+                        if (hasDeps) {
+                            val dependencyState = rememberLazyListState()
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = maxHeight * 0.38f)
+                                    .fadeEdge(state = dependencyState)
+                                    .nonInteractiveScrollbar(
+                                        state = dependencyState.scrollIndicatorState!!,
+                                        orientation = Orientation.Vertical
+                                    ),
+                                contentPadding = PaddingValues(vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                state = dependencyState
                             ) {
-                                Text(
-                                    modifier = if (hasDeps) {
-                                        Modifier.padding(top = 8.dp)
-                                    } else {
-                                        Modifier
-                                            .align(Alignment.CenterHorizontally)
-                                            .padding(horizontal = 8.dp)
-                                    },
-                                    text = stringResource(R.string.download_addon_install_addons_for_versions),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 2,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-
-                                val listState = rememberLazyListState()
-
-                                LaunchedEffect(Unit) {
-                                    val target = selectedVersions.firstOrNull() ?: return@LaunchedEffect
-                                    runCatching {
-                                        val index = versions.indexOf(target)
-                                        if (index >= 0) {
-                                            listState.scrollToItem(index)
-                                        }
-                                    }
+                                dependencies.takeIf { it.isNotEmpty() }?.let { dependencyList ->
+                                    dependencyLayout(
+                                        list = dependencyList,
+                                        titleRes = R.string.download_addon_dependency_projects,
+                                        defaultClasses = classes,
+                                        selectedKeys = selectedDependencyKeys,
+                                        onSelectedChange = onDependencySelectedChange,
+                                        installedProjects = installedProjects,
+                                        onDependencyClicked = onDependencyClicked
+                                    )
                                 }
-
-                                ChoseGameVersionLayout(
-                                    modifier = Modifier.fadeEdge(state = listState),
-                                    versions = versions,
-                                    selectedVersions = selectedVersions,
-                                    onVersionSelected = { selectedVersions.add(it) },
-                                    onVersionUnSelected = { selectedVersions.remove(it) },
-                                    listState = listState
-                                )
+                                optionals.takeIf { it.isNotEmpty() }?.let { optionalList ->
+                                    dependencyLayout(
+                                        list = optionalList,
+                                        titleRes = R.string.download_addon_optional_projects,
+                                        defaultClasses = classes,
+                                        selectedKeys = selectedDependencyKeys,
+                                        onSelectedChange = onDependencySelectedChange,
+                                        installedProjects = installedProjects,
+                                        onDependencyClicked = onDependencyClicked
+                                    )
+                                }
                             }
                         }
-
+                        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                            Text(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                text = stringResource(R.string.download_addon_install_addons_for_versions),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Start,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            val listState = rememberLazyListState()
+                            LaunchedEffect(Unit) {
+                                val target = selectedVersions.firstOrNull() ?: return@LaunchedEffect
+                                runCatching {
+                                    val index = versions.indexOf(target)
+                                    if (index >= 0) listState.scrollToItem(index)
+                                }
+                            }
+                            ChoseGameVersionLayout(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = if (hasDeps) maxHeight * 0.36f else maxHeight * 0.62f)
+                                    .fadeEdge(state = listState),
+                                versions = versions,
+                                selectedVersions = selectedVersions,
+                                onVersionSelected = { selectedVersions.add(it) },
+                                onVersionUnSelected = { selectedVersions.remove(it) },
+                                listState = listState
+                            )
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -440,10 +420,11 @@ private fun DependencyVersionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onToggle() }
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(checked = checked, onCheckedChange = { onToggle() })
+        Spacer(Modifier.size(8.dp))
         Text(
             modifier = Modifier.weight(1f),
             text = version.getVersionName(),
