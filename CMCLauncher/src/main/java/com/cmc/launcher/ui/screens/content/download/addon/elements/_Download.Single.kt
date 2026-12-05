@@ -247,10 +247,11 @@ private fun DownloadDialog(
                     .fillMaxHeight(),
                 contentAlignment = Alignment.Center
             ) {
+                val dialogMaxHeight = maxHeight
                 Surface(
                     modifier = Modifier
                         .padding(all = 6.dp)
-                        .heightIn(max = (maxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight()))
+                        .heightIn(max = (dialogMaxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight()))
                         .wrapContentHeight(),
                     shape = MaterialTheme.shapes.extraLarge,
                     color = cardColor(false),
@@ -267,7 +268,7 @@ private fun DownloadDialog(
                             LazyColumn(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = maxHeight * 0.38f)
+                                    .heightIn(max = dialogMaxHeight * 0.38f)
                                     .fadeEdge(state = dependencyState)
                                     .nonInteractiveScrollbar(
                                         state = dependencyState.scrollIndicatorState!!,
@@ -321,7 +322,7 @@ private fun DownloadDialog(
                             ChoseGameVersionLayout(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = if (hasDeps) maxHeight * 0.36f else maxHeight * 0.62f)
+                                    .heightIn(max = if (hasDeps) dialogMaxHeight * 0.36f else dialogMaxHeight * 0.62f)
                                     .fadeEdge(state = listState),
                                 versions = versions,
                                 selectedVersions = selectedVersions,
