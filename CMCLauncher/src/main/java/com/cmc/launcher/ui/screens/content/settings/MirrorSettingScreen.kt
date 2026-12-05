@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cmc.launcher.game.control.fclconvert.FclLayoutImporter
 import com.movtery.layer_controller.layout.loadLayoutFromFileUncheck
 import java.io.File
 import kotlinx.coroutines.withContext
@@ -574,8 +575,16 @@ private fun importControlLayout(context: Context, uri: Uri): Int {
         } ?: error("Unable to read the selected file")
         val parsed = runCatching { loadLayoutFromFileUncheck(target) }
         if (parsed.isFailure) {
-            target.delete()
-            return R.string.pe_control_import_invalid
+            val converted = FclLayoutImporter.convertText(target.readText())
+            if (converted == null) {
+                target.delete()
+                return R.string.pe_control_import_invalid
+            }
+            target.writeText(converted)
+            if (runCatching { loadLayoutFromFileUncheck(target) }.isFailure) {
+                target.delete()
+                return R.string.pe_control_import_invalid
+            }
         }
         R.string.pe_control_import_done
     }.getOrElse {
