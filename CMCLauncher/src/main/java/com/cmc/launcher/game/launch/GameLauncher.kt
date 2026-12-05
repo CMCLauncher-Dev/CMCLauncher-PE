@@ -56,12 +56,26 @@ import javax.microedition.khronos.egl.EGLContext
 
 private const val TAG = "GameLauncher"
 
+// 游戏配置目录名
+// Game configuration directory name
 private const val GAME_CONFIG_DIR = "config"
+// FML 配置目录（与游戏配置目录相同）
+// FML configuration directory (same as the game configuration directory)
 private const val FML_CONFIG_DIR = GAME_CONFIG_DIR
+// FML 配置文件名
+// FML configuration file name
 private const val FML_CONFIG_FILE = "fml.toml"
+// FML 早期窗口控制键
+// FML early window control key
 private const val FML_KEY_EARLY_WINDOW = "earlyWindowControl"
+// FML 版本检查键
+// FML version check key
 private const val FML_KEY_VERSION_CHECK = "versionCheck"
+// Forge 启动画面配置文件名
+// Forge splash screen configuration file name
 private const val SPLASH_CONFIG_FILE = "splash.properties"
+// 启动画面启用键
+// Splash screen enable key
 private const val SPLASH_KEY_ENABLED = "enabled"
 
 /**
@@ -640,12 +654,18 @@ class GameLauncher(
             val fmlToml = configDir.child(FML_CONFIG_FILE)
             val target = value.toString()
             runCatching {
+                // 文件不存在时：仅在需要写入 false 时创建（默认值为 true，无需显式写入）
+                // If the file does not exist: only create it when writing false (the default is true, no need to write explicitly)
                 if (!fmlToml.isFile) {
                     if (!value) fmlToml.writeText("$key = $target\n")
                     return@runCatching
                 }
+                // 读取所有行，查找目标键所在的行
+                // Read all lines and find the line containing the target key
                 val lines = fmlToml.readLines()
                 val keyLine = lines.firstOrNull { it.trim().startsWith(key) }
+                // 键不存在时：仅在需要写入 false 时追加到文件头部
+                // If the key is missing: only prepend it to the file when writing false
                 if (keyLine == null) {
                     if (!value) {
                         fmlToml.writeText(
@@ -654,8 +674,12 @@ class GameLauncher(
                     }
                     return@runCatching
                 }
+                // 解析当前值（去掉注释和引号），与目标值比较
+                // Parse the current value (stripping comments and quotes) and compare with the target
                 val current = keyLine.substringAfter('=').substringBefore('#').trim().trim('"', '\'')
                 if (!current.equals(target, ignoreCase = true)) {
+                    // 替换行中的布尔值（true→false 或 false→true）
+                    // Replace the boolean value in the line (true→false or false→true)
                     val fixed = keyLine.replaceFirst(
                         Regex(if (value) "false" else "true", RegexOption.IGNORE_CASE),
                         target
