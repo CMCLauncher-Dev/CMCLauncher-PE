@@ -180,17 +180,6 @@ android {
         versionCode = launcherVersionCode
         versionName = launcherVersionName
         manifestPlaceholders["launcher_name"] = launcherAPPName
-        ndk {
-            if (projectArch != "all") {
-                abiFilters += when (projectArch) {
-                    "arm" -> "armeabi-v7a"
-                    "arm64" -> "arm64-v8a"
-                    "x86" -> "x86"
-                    "x86_64" -> "x86_64"
-                    else -> error("Unknown project architecture: $projectArch")
-                }
-            }
-        }
     }
     flavorDimensions += "bundle"
     productFlavors {
