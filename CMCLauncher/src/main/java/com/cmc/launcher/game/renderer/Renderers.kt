@@ -1,5 +1,6 @@
 package com.cmc.launcher.game.renderer
 
+import android.os.Build
 import com.cmc.launcher.game.renderer.renderers.CustomRenderer
 import com.cmc.launcher.game.renderer.renderers.FreedrenoRenderer
 import com.cmc.launcher.game.renderer.renderers.GL4ESRenderer
@@ -29,17 +30,18 @@ object Renderers {
             currentRenderer = null
         }
 
-        addRenderers(
-            NGGL4ESRenderer,
-            LTWRenderer,
-            GL4ESRenderer,
-            KopperZinkRenderer,
-            MobileGluesRenderer,
-            VirGLRenderer,
-            FreedrenoRenderer,
-            PanfrostRenderer,
-            CustomRenderer
-        )
+        val available = mutableListOf<RendererInterface>(NGGL4ESRenderer)
+        if (Build.SUPPORTED_ABIS.any { it.startsWith("arm") }) {
+            available += LTWRenderer
+        }
+        available += GL4ESRenderer
+        available += KopperZinkRenderer
+        available += MobileGluesRenderer
+        available += VirGLRenderer
+        available += FreedrenoRenderer
+        available += PanfrostRenderer
+        available += CustomRenderer
+        addRenderers(*available.toTypedArray())
     }
 
     fun getRenderers(): List<RendererInterface> = renderers

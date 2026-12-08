@@ -10,6 +10,10 @@ permissions:
 
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [ arm64, arm, x86_64 ]
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -76,13 +80,22 @@ jobs:
         run: |
           version=$(grep -m1 '^launcher_version_name=' gradle.properties | cut -d= -f2)
           echo "LAUNCHER_VERSION=${version}" >> "$GITHUB_ENV"
-          echo "Launcher version: ${version}"
-      - name: Build arm64 Debug APK
+          echo "Launcher version: ${version} (${{ matrix.arch }})"
+
+      - name: Build ${{ matrix.arch }} APK
         run: |
           chmod +x gradlew
-          ./gradlew :CardGrid:testDebugUnitTest :CMCLauncher:testFullDebugUnitTest :CMCLauncher:assembleFullRelease :CMCLauncher:assembleLiteRelease -Darch=arm64 --stacktrace --no-daemon
+          if [ "${{ matrix.arch }}" = "arm64" ]; then
+            ./gradlew :CardGrid:testDebugUnitTest :CMCLauncher:testFullDebugUnitTest \
+              :CMCLauncher:assembleFullRelease :CMCLauncher:assembleLiteRelease \
+              -Darch=${{ matrix.arch }} --stacktrace --no-daemon
+          else
+            ./gradlew :CMCLauncher:assembleFullRelease :CMCLauncher:assembleLiteRelease \
+              -Darch=${{ matrix.arch }} --stacktrace --no-daemon
+          fi
+
       - name: Upload test results
-        if: always()
+        if: always() && matrix.arch == 'arm64'
         uses: actions/upload-artifact@v4
         with:
           name: cardgrid-tests
@@ -91,13 +104,38 @@ jobs:
             CardGrid/build/test-results/
           retention-days: 14
           if-no-files-found: warn
+
       - name: Upload raw APK
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v4
         with:
+          name: apk-${{ matrix.arch }}
           path: CMCLauncher/build/outputs/apk/*/release/*.apk
-          archive: true
           retention-days: 10
           if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read launcher version
+        run: |
+          version=$(grep -m1 '^launcher_version_name=' gradle.properties | cut -d= -f2)
+          echo "LAUNCHER_VERSION=${version}" >> "$GITHUB_ENV"
+          echo "Launcher version: ${version}"
+
+      - name: Collect APKs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: apk-*
+          merge-multiple: true
+          path: dist
+
+      - name: List APKs
+        run: ls -l dist
+
       - name: Release APK
         if: ${{ !(contains(env.LAUNCHER_VERSION, 'alpha') || contains(env.LAUNCHER_VERSION, 'beta') || contains(env.LAUNCHER_VERSION, 'rc')) }}
         uses: softprops/action-gh-release@v2
@@ -105,7 +143,7 @@ jobs:
           tag_name: latest
           fail_on_unmatched_files: true
           name: CMCLauncher latest
-          files: CMCLauncher/build/outputs/apk/*/release/*.apk
+          files: dist/*.apk
 
       - name: Release versioned APK
         uses: softprops/action-gh-release@v2
@@ -114,7 +152,7 @@ jobs:
           fail_on_unmatched_files: true
           prerelease: ${{ contains(env.LAUNCHER_VERSION, 'alpha') || contains(env.LAUNCHER_VERSION, 'beta') || contains(env.LAUNCHER_VERSION, 'rc') }}
           name: CMCLauncher ${{ env.LAUNCHER_VERSION }}
-          files: CMCLauncher/build/outputs/apk/*/release/*.apk
+          files: dist/*.apk
 
       - name: Upload APK to RainS3
         continue-on-error: true
@@ -134,12 +172,11 @@ jobs:
             exit 0
           fi
           shopt -s nullglob
-          apks=(CMCLauncher/build/outputs/apk/*/release/*.apk)
+          apks=(dist/*.apk)
           if (( ${#apks[@]} == 0 )); then
             echo "::error::No release APK found."
             exit 1
           fi
-          # Keep each request small and serialize parts for RainS3 write throttling.
           export AWS_CONFIG_FILE="$RUNNER_TEMP/cmcl-rains3-config"
           aws configure set default.s3.preferred_transfer_client classic
           aws configure set default.s3.multipart_threshold 8MB
