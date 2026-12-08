@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -112,7 +113,9 @@ fun RendererConfigDialog(
     ) {
         ImePanContainer(
             modifier = Modifier
-                .fillMaxWidth(0.6f)
+                .padding(horizontal = 12.dp)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .heightIn(max = rememberDialogMaxHeight())
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center

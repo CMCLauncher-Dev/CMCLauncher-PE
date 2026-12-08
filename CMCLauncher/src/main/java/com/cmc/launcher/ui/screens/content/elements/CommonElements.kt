@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -333,14 +334,15 @@ fun TitleTaskFlowDialog(
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
+            val dialogMaxHeight = maxHeight
             Surface(
                 modifier = Modifier
                     .padding(all = 6.dp)
-                    .heightIn(max = (maxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight()))
+                    .heightIn(max = (dialogMaxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight()))
                     .wrapContentHeight()
                     .then(
                         if (logOutput != null) {
-                            Modifier.fillMaxWidth(0.8f)
+                            Modifier.padding(horizontal = 12.dp).widthIn(max = 720.dp).fillMaxWidth()
                         } else Modifier
                     ),
                 shape = MaterialTheme.shapes.extraLarge,
