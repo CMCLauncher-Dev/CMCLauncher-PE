@@ -240,9 +240,9 @@ private fun DownloadDialog(
         ) {
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .padding(horizontal = 12.dp)
                     .widthIn(max = 720.dp)
+                    .fillMaxWidth()
                     .heightIn(max = rememberDialogMaxHeight())
                     .fillMaxHeight(),
                 contentAlignment = Alignment.Center
