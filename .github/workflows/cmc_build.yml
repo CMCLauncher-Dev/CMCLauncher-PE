@@ -13,9 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [ arm64, arm, x86_64 ]
+        arch: [ arm64, arm, x86, x86_64, universal ]
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,14 +85,24 @@ jobs:
       - name: Build ${{ matrix.arch }} APK
         run: |
           chmod +x gradlew
+          ARGS=()
+          if [ "${{ matrix.arch }}" != "universal" ]; then
+            ARGS+=("-Darch=${{ matrix.arch }}")
+          fi
           if [ "${{ matrix.arch }}" = "arm64" ]; then
             ./gradlew :CardGrid:testDebugUnitTest :CMCLauncher:testFullDebugUnitTest \
               :CMCLauncher:assembleFullRelease :CMCLauncher:assembleLiteRelease \
-              -Darch=${{ matrix.arch }} --stacktrace --no-daemon
+              "${ARGS[@]}" --stacktrace --no-daemon
           else
             ./gradlew :CMCLauncher:assembleFullRelease :CMCLauncher:assembleLiteRelease \
-              -Darch=${{ matrix.arch }} --stacktrace --no-daemon
+              "${ARGS[@]}" --stacktrace --no-daemon
           fi
+          if [ "${{ matrix.arch }}" = "universal" ]; then
+            find CMCLauncher/build/outputs/apk -name '*.apk' | while IFS= read -r f; do
+              mv "$f" "${f%.apk}-universal.apk"
+            done
+          fi
+          find CMCLauncher/build/outputs/apk -name '*.apk' -printf '%f\n'
 
       - name: Upload test results
         if: always() && matrix.arch == 'arm64'
@@ -116,7 +126,7 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
