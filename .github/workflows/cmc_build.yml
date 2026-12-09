@@ -133,8 +133,11 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: List APKs
-        run: ls -l dist
+      - name: Flatten APKs
+        run: |
+          mkdir -p out
+          find dist -name '*.apk' -exec cp -v {} out/ \;
+          ls -l out
 
       - name: Release APK
         if: ${{ !(contains(env.LAUNCHER_VERSION, 'alpha') || contains(env.LAUNCHER_VERSION, 'beta') || contains(env.LAUNCHER_VERSION, 'rc')) }}
@@ -143,7 +146,7 @@ jobs:
           tag_name: latest
           fail_on_unmatched_files: true
           name: CMCLauncher latest
-          files: dist/*.apk
+          files: out/*.apk
 
       - name: Release versioned APK
         uses: softprops/action-gh-release@v2
@@ -152,7 +155,7 @@ jobs:
           fail_on_unmatched_files: true
           prerelease: ${{ contains(env.LAUNCHER_VERSION, 'alpha') || contains(env.LAUNCHER_VERSION, 'beta') || contains(env.LAUNCHER_VERSION, 'rc') }}
           name: CMCLauncher ${{ env.LAUNCHER_VERSION }}
-          files: dist/*.apk
+          files: out/*.apk
 
       - name: Upload APK to RainS3
         continue-on-error: true
@@ -172,7 +175,7 @@ jobs:
             exit 0
           fi
           shopt -s nullglob
-          apks=(dist/*.apk)
+          apks=(out/*.apk)
           if (( ${#apks[@]} == 0 )); then
             echo "::error::No release APK found."
             exit 1
