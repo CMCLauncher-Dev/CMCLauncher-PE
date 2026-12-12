@@ -9,9 +9,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
@@ -20,7 +17,6 @@ import com.cmc.launcher.components.Components
 import com.cmc.launcher.components.InstallableItem
 import com.cmc.launcher.components.UnpackComponentsTask
 import com.cmc.launcher.components.jre.Jre
-import com.cmc.launcher.components.jre.JreRemote
 import com.cmc.launcher.components.jre.UnpackJnaTask
 import com.cmc.launcher.components.jre.UnpackJreTask
 import com.cmc.launcher.setting.AllSettings
@@ -41,6 +37,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "SplashActivity"
 
@@ -56,7 +53,8 @@ const val IMPORT_TYPE_UNKNOWN = "unknown"
 @SuppressLint("CustomSplashScreen")
 @AndroidEntryPoint
 class SplashActivity : BaseAppCompatActivity() {
-    private var unpackItems by mutableStateOf(emptyList<InstallableItem>())
+    private val unpackItems: MutableList<InstallableItem> = ArrayList()
+    private val finishedTaskCount = AtomicInteger(0)
     private var unpackJob: Job? = null
 
     private var pendingImportIntent: Intent? = null
@@ -71,7 +69,7 @@ class SplashActivity : BaseAppCompatActivity() {
         installSplashScreen().setOnExitAnimationListener { it.remove() }
         super.onCreate(savedInstanceState)
 
-        switchScreen(SplashOperation.Loading)
+        initUnpackItems()
 
         setContent {
             CMCLauncherTheme {
@@ -88,18 +86,14 @@ class SplashActivity : BaseAppCompatActivity() {
                 }
             }
         }
-        lifecycleScope.launch {
-            // 在后台读取资源并完成校验，再一次性将结果交给界面。
-            // Read assets and verify components off the main thread before publishing the list.
-            unpackItems = withContext(Dispatchers.IO) {
-                prepareUnpackItems()
+        lifecycleScope.launch(Dispatchers.Main) {
+            switchScreen(SplashOperation.Loading)
+
+            withContext(Dispatchers.IO) {
+                checkAllTask()
             }
 
-            if (areAllTasksFinished()) {
-                finishSplash()
-            } else {
-                switchScreen(SplashOperation.Unpacking)
-            }
+            checkTasksToMain()
         }
     }
 
@@ -121,11 +115,10 @@ class SplashActivity : BaseAppCompatActivity() {
         }
     }
 
-    private suspend fun prepareUnpackItems(): List<InstallableItem> {
-        val items = mutableListOf<InstallableItem>()
+    private fun initUnpackItems() {
         Components.entries.forEach { component ->
             val task = UnpackComponentsTask(this@SplashActivity, component)
-            items.add(
+            unpackItems.add(
                 InstallableItem(
                     component.displayName,
                     getString(component.summary),
@@ -133,13 +126,10 @@ class SplashActivity : BaseAppCompatActivity() {
                 )
             )
         }
-        // 精简版的所有 JRE 共用一份清单，完整版无需读取。
-        // Parse the manifest once for Lite and skip it for bundled runtimes.
-        val remotePacks = lazy { JreRemote.load(assets) }
         Jre.entries.forEach { jre ->
-            val task = UnpackJreTask(this@SplashActivity, jre, remotePacks)
+            val task = UnpackJreTask(this@SplashActivity, jre)
             if (!task.isCheckFailed()) {
-                items.add(
+                unpackItems.add(
                     InstallableItem(
                         jre.jreName,
                         getString(jre.summary),
@@ -148,22 +138,57 @@ class SplashActivity : BaseAppCompatActivity() {
                 )
             }
         }
-        items.add(
+        unpackItems.add(
             InstallableItem(
                 "JNA",
                 getString(R.string.unpack_screen_jna),
                 UnpackJnaTask(this@SplashActivity)
             )
         )
-        items.sort()
-        items.forEach { item ->
-            item.updateState(item.task.checkState())
+        unpackItems.sort()
+    }
+
+    private suspend fun checkAllTask() {
+
+        listAssetsPath("runtimes").forEach { filePath ->
+            Logger.info(TAG, "The launcher contains the runtime environment: $filePath")
         }
-        return items
+
+        unpackItems.forEach { item ->
+            val state = item.task.checkState()
+            item.updateState(state)
+            if (state == InstallableItem.State.FINISHED) {
+                finishedTaskCount.incrementAndGet()
+            }
+        }
+    }
+
+    private fun listAssetsPath(root: String): List<String> {
+        return buildList {
+            val rootFiles = runCatching {
+                assets.list(root)?.takeIf { it.isNotEmpty() }
+            }.getOrNull()
+            if (rootFiles != null) {
+                rootFiles.forEach { child ->
+                    val childPath = "$root/$child"
+                    val childFiles = runCatching {
+                        assets.list(childPath)?.takeIf { it.isNotEmpty() }
+                    }.getOrNull()
+
+                    if (childFiles != null) {
+                        addAll(listAssetsPath(childPath))
+                    } else {
+                        add(childPath)
+                    }
+                }
+            } else {
+                add(root)
+            }
+        }
     }
 
     private fun startAllTask() {
-        if (unpackItems.isEmpty() || unpackJob?.isActive == true) return
+        if (unpackJob?.isActive == true) return
         switchScreen(SplashOperation.Unpacking)
 
         unpackJob = lifecycleScope.launch {
@@ -180,6 +205,7 @@ class SplashActivity : BaseAppCompatActivity() {
                         item.task.updateMessage(null)
                         try {
                             item.task.run()
+                            finishedTaskCount.incrementAndGet()
                             item.updateState(InstallableItem.State.FINISHED)
                         } catch (e: CancellationException) {
                             throw e
@@ -211,6 +237,32 @@ class SplashActivity : BaseAppCompatActivity() {
         } else {
             swapToMain()
         }
+    }
+
+    private fun checkTasksToMain() {
+        fun run(): Boolean {
+            if (!areAllTasksFinished()) return false
+
+            Logger.info(TAG, "All content that needs to be extracted is already the latest version!")
+
+            if (isImportIntent(intent) && !isLauncherIntent(intent)) {
+                val success = handleImportIntent(intent)
+                if (success) {
+                    finish()
+                    return true
+                }
+            }
+
+            swapToMain()
+            return true
+        }
+
+        val screen = if (run()) {
+            SplashOperation.Loading
+        } else {
+            SplashOperation.Unpacking
+        }
+        switchScreen(screen)
     }
 
     private fun swapToMain() {
@@ -279,8 +331,6 @@ class SplashActivity : BaseAppCompatActivity() {
     }
 
     private fun areAllTasksFinished(): Boolean {
-        // 初始化期间列表为空，此时收到的导入请求仍需等待。
-        // Defer incoming imports while the initial list is still empty.
-        return unpackItems.isNotEmpty() && unpackItems.all { it.state.value == InstallableItem.State.FINISHED }
+        return finishedTaskCount.get() >= unpackItems.size
     }
 }
