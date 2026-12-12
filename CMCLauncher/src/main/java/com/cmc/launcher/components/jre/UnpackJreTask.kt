@@ -17,8 +17,7 @@ private const val TAG = "UnpackJreTask"
 
 class UnpackJreTask(
     private val context: Context,
-    private val jre: Jre,
-    remotePacks: Lazy<Map<String, RemoteJrePack>> = lazy { JreRemote.load(context.assets) }
+    private val jre: Jre
 ) : AbstractUnpackTask() {
 
     private lateinit var assetManager: AssetManager
@@ -37,7 +36,7 @@ class UnpackJreTask(
                     isCheckFailed = true
                 }
                 else -> {
-                    val packs = remotePacks.value
+                    val packs = JreRemote.load(assetManager)
                     val pack = JreRemote.packFor(packs, jre.jreName, getArchName())
                     if (pack == null) {
                         Logger.warning(TAG, "No remote pack for ${jre.jreName} on ${getArchName()}")
