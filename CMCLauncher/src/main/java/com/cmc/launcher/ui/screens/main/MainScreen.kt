@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
 import com.cmc.launcher.BuildKeys
 import com.cmc.launcher.R
+import com.cmc.launcher.coroutine.Task
 import com.cmc.launcher.coroutine.TaskSystem
 import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.installed.VersionsManager
@@ -199,8 +200,11 @@ fun MainScreen(
                     )
                 }
 
-                if (isTaskMenuExpanded) {
+                // 最后一个任务结束时隐藏面板，保留用户对下一批任务的展开偏好。
+                // Hide the panel when the last task ends, keeping the preference for the next batch.
+                if (taskRunning && isTaskMenuExpanded) {
                     TaskPanel(
+                        tasks = tasks,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(Space.screenH),
@@ -330,8 +334,10 @@ private fun TopBar(
                     onClick = { menuExpanded = false; onDownload() })
                 CmcListAction(stringResource(R.string.fm_activity_name), R.drawable.ic_folder_outlined,
                     onClick = { menuExpanded = false; onFileManager() })
-                CmcListAction(stringResource(R.string.main_task_menu), R.drawable.ic_assignment_filled,
-                    onClick = { menuExpanded = false; onTasks() })
+                if (taskRunning) {
+                    CmcListAction(stringResource(R.string.main_task_menu), R.drawable.ic_assignment_filled,
+                        onClick = { menuExpanded = false; onTasks() })
+                }
             }
         }
     }
@@ -567,10 +573,10 @@ private fun NavigationUI(
 }
 @Composable
 private fun TaskPanel(
+    tasks: List<Task>,
     modifier: Modifier = Modifier,
     onCollapse: () -> Unit
 ) {
-    val tasks by TaskSystem.tasksFlow.collectAsStateWithLifecycle()
     BackgroundCard(
         modifier = modifier,
         influencedByBackground = false,
