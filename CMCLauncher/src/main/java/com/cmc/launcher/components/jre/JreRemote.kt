@@ -75,14 +75,20 @@ object JreRemote {
                 temporary.outputStream().buffered().use { output ->
                     val buffer = ByteArray(1 shl 16)
                     var downloaded = 0L
+                    var lastReportAt = 0L
                     while (true) {
                         val read = input.read(buffer)
                         if (read < 0) break
                         digest.update(buffer, 0, read)
                         output.write(buffer, 0, read)
                         downloaded += read
-                        onProgress(downloaded, total)
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportAt >= 200L) {
+                            lastReportAt = now
+                            onProgress(downloaded, total)
+                        }
                     }
+                    onProgress(downloaded, total)
                 }
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }

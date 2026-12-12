@@ -14,7 +14,8 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 object TaskSystem {
-    private val scope = CoroutineScope(Dispatchers.Default)
+    private var scope = CoroutineScope(Dispatchers.Default)
+    private val submitLock = Any()
     private val _tasksFlow: MutableStateFlow<List<Task>> = MutableStateFlow(emptyList())
     val tasksFlow = _tasksFlow.asStateFlow()
 
@@ -22,28 +23,27 @@ object TaskSystem {
     private val allListeners = ConcurrentHashMap<String, () -> Unit>()
 
     fun submitTask(task: Task) {
-        if (containsTask(task)) return
-        addTask(task)
-
-        TaskKeepAlive.acquire()
-
-        allJobs[task.id] = scope.launch(task.dispatcher) {
-            try {
-                task.updateStage(TaskStage.RUNNING)
-                task.task(this@launch, task)
-                task.updateStage(TaskStage.COMPLETED)
-            } catch (th: Throwable) {
-                if (th is CancellationException || th.isInterruptedIOException()) return@launch
-                task.onError(th)
-            } finally {
-                task.onFinally()
+        synchronized(submitLock) {
+            if (_tasksFlow.value.any { it.id == task.id }) return
+            addTask(task)
+            TaskKeepAlive.acquire()
+            val job = scope.launch(task.dispatcher) {
+                try {
+                    task.updateStage(TaskStage.RUNNING)
+                    task.task(this@launch, task)
+                    task.updateStage(TaskStage.COMPLETED)
+                } catch (th: Throwable) {
+                    if (th is CancellationException || th.isInterruptedIOException()) return@launch
+                    task.onError(th)
+                } finally {
+                    task.onFinally()
+                }
             }
-        }.also { job ->
+            allJobs[task.id] = job
             job.invokeOnCompletion {
                 try {
                     onTaskEnded(task)
                 } finally {
-
                     TaskKeepAlive.release()
                 }
             }
@@ -93,11 +93,14 @@ object TaskSystem {
     fun containsTask(id: String) = _tasksFlow.value.any { it.id == id }
 
     fun stopAll() {
-        scope.cancel()
-        _tasksFlow.update { emptyList() }
-        allJobs.clear()
-        allListeners.clear()
-        TaskKeepAlive.reset()
+        synchronized(submitLock) {
+            scope.cancel()
+            scope = CoroutineScope(Dispatchers.Default)
+            _tasksFlow.update { emptyList() }
+            allJobs.clear()
+            allListeners.clear()
+            TaskKeepAlive.reset()
+        }
     }
 
     private fun addTask(task: Task) {
