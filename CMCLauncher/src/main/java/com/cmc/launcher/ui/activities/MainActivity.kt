@@ -10,6 +10,8 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
+import androidx.core.view.doOnPreDraw
+import com.cmc.launcher.utils.StartupTiming
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.viewinterop.AndroidView
@@ -246,6 +248,7 @@ class MainActivity : BaseAppCompatActivity() {
         }
 
         val finishedGame = AllSettings.finishedGame
+        window.decorView.doOnPreDraw { StartupTiming.mark("Main pre-draw", finish = true) }
         setContent {
             CMCLauncherTheme(
                 backgroundViewModel = backgroundViewModel

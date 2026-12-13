@@ -53,11 +53,21 @@ val rustAbis = mapOf(
     "x86" to "i686-linux-android",
     "x86_64" to "x86_64-linux-android",
 )
-val petlibJniLibs = layout.buildDirectory.dir("petlib-jniLibs")
+// 按架构隔离输出，避免切换构建目标时混入旧的原生库。
+// Separate outputs by ABI so switching targets cannot pick up stale libraries.
+val targetArch = System.getProperty("arch", "all")
+val targetAbi = when (targetArch) {
+    "arm" -> "armeabi-v7a"
+    "arm64" -> "arm64-v8a"
+    else -> targetArch
+}
+val rustTargets = if (targetArch == "all") rustAbis.values.toList() else listOf(rustAbis.getValue(targetAbi))
+val petlibJniLibs = layout.buildDirectory.dir("petlib-jniLibs/$targetArch")
 
 val cargoBuild = tasks.register("cargoBuild") {
     group = "build"
-    description = "Cross-compiles the PetLib Rust core (cdylib) for all ABIs via cargo-ndk."
+    description = "Cross-compiles the PetLib Rust core (cdylib) for the requested ABIs via cargo-ndk."
+    inputs.property("rustTargets", rustTargets)
     inputs.dir("rust/src")
     inputs.file("rust/Cargo.toml")
     inputs.file("rust/Cargo.lock")
@@ -85,7 +95,7 @@ val cargoBuild = tasks.register("cargoBuild") {
             )
         }
         val installedTargets = tool("rustup", listOf("target", "list", "--installed")) ?: ""
-        val missing = rustAbis.values.filter { triple -> !installedTargets.contains(triple) }
+        val missing = rustTargets.filter { triple -> !installedTargets.contains(triple) }
         if (missing.isNotEmpty()) {
             throw GradleException(
                 "Missing Rust Android targets for PetLib. Install them with: rustup target add ${missing.joinToString(" ")}"
@@ -97,7 +107,7 @@ val cargoBuild = tasks.register("cargoBuild") {
             "cargo", "ndk",
             "--platform", "26",
             "--output-dir", outDir.absolutePath,
-        ) + rustAbis.values.flatMap { listOf("--target", it) } +
+        ) + rustTargets.flatMap { listOf("--target", it) } +
             listOf("build", "--release")
         val process = ProcessBuilder(command)
             .directory(project.file("rust"))

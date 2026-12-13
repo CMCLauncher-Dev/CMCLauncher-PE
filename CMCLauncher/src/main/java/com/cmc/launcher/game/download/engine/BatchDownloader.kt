@@ -4,6 +4,7 @@ import com.cmc.launcher.game.download.engine.BatchDownloader.Companion.PROGRESS_
 import com.cmc.launcher.game.download.engine.BatchDownloader.Companion.SYSTEMIC_FAILURE_LIMIT
 import com.cmc.launcher.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -12,8 +13,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -35,7 +34,9 @@ class BatchDownloader(
 
     var onFailureFilter: ((DownloadRequest, Throwable) -> Boolean)? = null
 
-    private val files = Semaphore(maxConnections)
+    init {
+        require(maxConnections > 0)
+    }
 
     private val systemicFailureCount = AtomicInteger(0)
 
@@ -46,7 +47,9 @@ class BatchDownloader(
     var lastRunFailures: Map<String, Throwable> = emptyMap()
         private set
 
-    suspend fun run() {
+    suspend fun run() = runWith { request -> FileDownloader(request, stats).download() }
+
+    internal suspend fun runWith(download: suspend (DownloadRequest) -> Unit) {
 
         if (requests.isEmpty()) {
             onUpdate?.invoke(stats.snapshotProgress())
@@ -67,15 +70,19 @@ class BatchDownloader(
             }
 
             try {
-                val fileJobs = requests.map { request ->
-                    launch(Dispatchers.IO) {
-
-                        files.withPermit {
-                            runOne(request, failures)
+                // 用固定数量的协程拉取任务，避免为每个文件创建等待中的协程。
+                // Bound live jobs by connection count, even for very large manifests.
+                val next = AtomicInteger()
+                val fileJobs = List(minOf(maxConnections, requests.size)) {
+                    launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                        while (isActive && systemicAbortCause.get() == null) {
+                            val request = requests.getOrNull(next.getAndIncrement()) ?: break
+                            runOne(request, failures, download)
                         }
                     }
                 }
                 activeFileJobs.set(fileJobs)
+                fileJobs.forEach { it.start() }
                 fileJobs.joinAll()
             } finally {
                 activeFileJobs.set(null)
@@ -96,8 +103,9 @@ class BatchDownloader(
         if (finished != requests.size) {
             val failedCount = failures.size
             val outcome = if (failedCount == 0) "none" else "$failedCount failed"
-            Logger.warning(TAG, "Completed-count mismatch: requests=" + requests.size
-                    + " finished=" + finished + " failures=" + outcome)
+            val message = "Completed-count mismatch: requests=${requests.size} finished=$finished failures=$outcome"
+            if (failedCount == 0) throw BatchDownloadException(message)
+            Logger.warning(TAG, message)
         }
 
         if (failures.isNotEmpty()) {
@@ -119,12 +127,13 @@ class BatchDownloader(
 
     private suspend fun runOne(
         request: DownloadRequest,
-        failures: MutableMap<String, Throwable>
+        failures: MutableMap<String, Throwable>,
+        download: suspend (DownloadRequest) -> Unit
     ) {
         var lastError: Throwable? = null
         repeat(retryRounds + 1) {
             try {
-                FileDownloader(request, stats).download()
+                download(request)
                 onFileSuccess?.invoke(request)
                 stats.markFileFinished()
                 systemicFailureCount.set(0)

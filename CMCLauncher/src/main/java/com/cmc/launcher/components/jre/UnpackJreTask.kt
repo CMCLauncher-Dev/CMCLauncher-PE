@@ -111,8 +111,6 @@ class UnpackJreTask(
                     updateMessage(context.getString(textRes, *textArgs))
                 }
             )
-            RuntimesManager.postPrepare(jre.jreName)
-            RuntimesManager.markRuntimeInstalled(jre.jreName, launcherRuntimeVersion)
         }.onFailure {
             Logger.error("UnpackJre", "Internal JRE unpack failed", it)
         }.getOrThrow()
@@ -153,8 +151,6 @@ class UnpackJreTask(
                     updateMessage(context.getString(textRes, *textArgs))
                 }
             )
-            RuntimesManager.postPrepare(jre.jreName)
-            RuntimesManager.markRuntimeInstalled(jre.jreName, launcherRuntimeVersion)
             universalFile.delete()
             binsFile.delete()
         }.onFailure {

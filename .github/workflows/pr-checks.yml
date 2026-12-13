@@ -1,0 +1,26 @@
+name: Android PR checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  kotlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-37.0" "platforms;android-37.2" "build-tools;36.0.0" "ndk;25.2.9519653"
+      # JVM 测试不加载 Rust 库。JVM tests do not load the Rust library.
+      - run: bash gradlew :CMCLauncher:testLiteDebugUnitTest -x :PetLib:cargoBuild --stacktrace

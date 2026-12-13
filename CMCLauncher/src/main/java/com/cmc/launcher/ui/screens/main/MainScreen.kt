@@ -621,7 +621,7 @@ private fun TaskPanel(
                         progress = progress,
                         message = message,
                         rate = rate,
-                        onCancel = { TaskSystem.cancelTask(task.id) }
+                        onCancel = { TaskSystem.cancelTask(task) }
                     )
                 }
             }

@@ -39,8 +39,11 @@ object RuntimesManager {
             return emptyList()
         }
 
+        File(RUNTIME_FOLDER, RuntimeInstall.WORK).listFiles()?.forEach {
+            RuntimeInstall.recover(File(RUNTIME_FOLDER, it.name))
+        }
         return RUNTIME_FOLDER.listFiles()
-            ?.filter { it.isDirectory }
+            ?.filter { it.isDirectory && it.name != RuntimeInstall.WORK }
             ?.mapNotNull { loadRuntime(it.name, forceLoad = forceLoad) }
             ?.sortedWith { o1, o2 ->
                 val thisVer = o1.versionString ?: o1.name
@@ -109,17 +112,19 @@ object RuntimesManager {
         updateProgress: (Int, Array<Any>) -> Unit = { _, _ -> }
     ) = withContext(Dispatchers.IO) {
         val dest = RUNTIME_FOLDER.child(name)
-        try {
-            if (dest.exists()) FileUtils.deleteDirectory(dest)
-            uncompressTarXZ(inputStream, dest, updateProgress)
-            unpack200(nativeLibDir, dest.absolutePath)
-            loadRuntime(name).also { runtime ->
-                postPrepare(runtime)
-            }
-        } catch (e: Exception) {
-            FileUtils.deleteDirectory(dest)
-            throw e
+        RuntimeInstall.replace(dest) { staging ->
+            uncompressTarXZ(inputStream, staging, updateProgress)
+            unpack200(nativeLibDir, staging.absolutePath)
+            prepareStaged(staging)
         }
+        forceReload(name)
+    }
+
+    private fun prepareStaged(staging: File) {
+        val release = File(staging, "release").readText()
+        val arch = requireNotNull(release.extractUntilCharacter(OS_ARCH_STR, '"'))
+        require(!release.extractUntilCharacter(JAVA_VERSION_STR, '"').isNullOrBlank())
+        prepareLibraries(staging, arch)
     }
 
     @Throws(IOException::class)
@@ -134,27 +139,19 @@ object RuntimesManager {
     suspend fun postPrepare(runtime: Runtime) = withContext(Dispatchers.IO) {
         val dest = RUNTIME_FOLDER.child(runtime.name)
         if (!dest.exists()) return@withContext
-        var libFolder = "lib"
+        prepareLibraries(dest, runtime.arch)
+    }
 
-        val arch = runtime.arch
-        if (arch != null && dest.child(libFolder, arch).exists()) {
+    private fun prepareLibraries(dest: File, arch: String?) {
+        var libFolder = if (isJDK8(dest.absolutePath)) "jre/lib" else "lib"
+        if (arch != null && dest.child(libFolder, arch).isDirectory) {
             libFolder += "/$arch"
-        }
-
-        val isJDK8 = isJDK8(dest.absolutePath)
-        if (isJDK8) {
-            libFolder = "/jre$libFolder"
         }
 
         val ftIn = dest.child(libFolder, "libfreetype.so.6")
         val ftOut = dest.child(libFolder, "libfreetype.so")
         if (ftIn.exists() && (!ftOut.exists() || ftIn.length() != ftOut.length())) {
             if (!ftIn.renameTo(ftOut)) throw IOException("Failed to rename freetype")
-        }
-
-        val ft2In = dest.child(libFolder, "libfreetype.so")
-        if (isJDK8 && ft2In.exists()) {
-            ft2In.renameTo(ftOut)
         }
 
         val localXawtLib = File(PathManager.DIR_NATIVE_LIB, "libawt_xawt.so")
@@ -179,40 +176,25 @@ object RuntimesManager {
         updateProgress: (Int, Array<Any>) -> Unit = { _, _ -> }
     ) = withContext(Dispatchers.IO) {
         val dest = RUNTIME_FOLDER.child(name)
-        val temp = File(RUNTIME_FOLDER, "$name.installing-${System.nanoTime()}")
-        val backup = File(RUNTIME_FOLDER, "$name.backup-${System.nanoTime()}")
-        try {
-            FileUtils.deleteDirectory(temp)
-            installRuntimeNoRemove(universalFileInputStream, temp, updateProgress)
-            installRuntimeNoRemove(platformBinsInputStream, temp, updateProgress)
-            unpack200(PathManager.DIR_NATIVE_LIB, temp.absolutePath)
-            // 先解压到临时目录，成功后再替换旧目录；失败时旧环境原样保留。
-            // Stage the new runtime first and swap it in only on success, keeping the old one intact.
-            if (dest.exists() && !dest.renameTo(backup)) {
-                throw IOException("Failed to move the existing runtime aside")
+        universalFileInputStream.use { universal ->
+            platformBinsInputStream.use { binaries ->
+                RuntimeInstall.replace(dest) { staging ->
+                    uncompressTarXZ(universal, staging, updateProgress)
+                    uncompressTarXZ(binaries, staging, updateProgress)
+                    unpack200(PathManager.DIR_NATIVE_LIB, staging.absolutePath)
+                    prepareStaged(staging)
+                    // 后处理成功后才写入版本标记，随后一起提交。
+                    // Commit the version marker only with fully prepared libraries.
+                    File(staging, "version").writeText(binPackVersion)
+                }
             }
-            if (!temp.renameTo(dest)) {
-                if (backup.exists()) backup.renameTo(dest)
-                throw IOException("Failed to move the new runtime into place")
-            }
-            FileUtils.deleteDirectory(backup)
-            forceReload(name)
-            binPackVersion
-        } catch (e: Exception) {
-            FileUtils.deleteDirectory(temp)
-            if (!dest.exists() && backup.exists()) backup.renameTo(dest)
-            throw e
         }
-    }
-
-    fun markRuntimeInstalled(name: String, version: String) {
-        runCatching {
-            val dest = RUNTIME_FOLDER.child(name)
-            if (dest.isDirectory) File(dest, "version").writeText(version)
-        }
+        forceReload(name)
+        binPackVersion
     }
 
     fun loadInternalRuntimeVersion(name: String): String? {
+        RuntimeInstall.recover(RUNTIME_FOLDER.child(name))
         val versionFile = RUNTIME_FOLDER.child(name, "version")
         try {
             return if (versionFile.exists()) {
@@ -245,40 +227,20 @@ object RuntimesManager {
         nativeLibraryDir: String,
         runtimePath: String
     ) = withContext(Dispatchers.Default) {
-            val basePath = File(runtimePath)
-            val files: Collection<File> = FileUtils.listFiles(basePath, arrayOf("pack"), true)
+        val basePath = File(runtimePath)
+        val files: Collection<File> = FileUtils.listFiles(basePath, arrayOf("pack"), true)
 
-            val workDir = File(nativeLibraryDir)
-            val processBuilder = ProcessBuilder().directory(workDir)
+        val workDir = File(nativeLibraryDir)
+        val processBuilder = ProcessBuilder().directory(workDir)
 
-            files.forEach { jarFile ->
-                ensureActive()
-                runCatching {
-                    val destPath = jarFile.absolutePath.replace(".pack", "")
-                    processBuilder.command(
-                        "./libunpack200.so",
-                        "-r",
-                        jarFile.absolutePath,
-                        destPath
-                    ).start().apply {
-                        waitFor()
-                    }
-                }.onFailure { e ->
-                    if (e is IOException) {
-                        Logger.error(TAG, "Failed to unpack the runtime!", e)
-                    } else throw e
-                }
-            }
+        files.forEach { jarFile ->
+            ensureActive()
+            val destPath = jarFile.absolutePath.removeSuffix(".pack")
+            val process = processBuilder.command(
+                "./libunpack200.so", "-r", jarFile.absolutePath, destPath
+            ).start()
+            if (process.waitFor() != 0) throw IOException("Failed to unpack $jarFile")
         }
-
-    @Throws(IOException::class)
-    private suspend fun installRuntimeNoRemove(
-        inputStream: InputStream,
-        dest: File,
-        updateProgress: (Int, Array<Any>) -> Unit = { _, _ -> }
-    ) = withContext(Dispatchers.IO) {
-        uncompressTarXZ(inputStream, dest, updateProgress)
-        inputStream.close()
     }
 
     @Throws(IOException::class)

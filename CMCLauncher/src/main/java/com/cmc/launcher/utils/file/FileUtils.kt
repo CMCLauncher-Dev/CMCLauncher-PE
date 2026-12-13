@@ -56,7 +56,7 @@ suspend fun calculateFileSha1(file: File): String = withContext(Dispatchers.IO) 
 
     val digest = MessageDigest.getInstance("SHA-1")
     file.inputStream().use { stream ->
-        val buffer = ByteArray(8192)
+        val buffer = ByteArray(64 * 1024)
         var bytesRead: Int
         while (stream.read(buffer).also { bytesRead = it } != -1) {
             ensureActive()

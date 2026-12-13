@@ -11,6 +11,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.net.InetSocketAddress
+import java.nio.file.Files
+import org.apache.commons.io.FileUtils
 import java.security.SecureRandom
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
@@ -207,30 +209,55 @@ object InstanceTransferReceiver {
                 remaining -= entry.size
             }
             val root = resolveTarget(profile, zip).canonicalFile
-            // 不允许把接收内容直接铺进已有非空目录，避免覆盖原有实例文件。
-            // Refuse to unpack into a non-empty directory so existing instance files are not overwritten.
-            if (root.exists() && root.list()?.isNotEmpty() == true) {
-                throw TransferException(TransferException.Reason.IO_ERROR)
-            }
             if (!root.isDirectory && !root.mkdirs()) throw TransferException(TransferException.Reason.IO_ERROR)
-            var files = 0
+            val staging = Files.createTempDirectory(root.toPath(), ".cmc-transfer-").toFile()
+            val destinations = linkedMapOf<File, File>()
             var bytes = 0L
-            zip.entries().asSequence().forEach { entry ->
-                if (entry.name == MANIFEST || entry.isDirectory) return@forEach
-                val relative = normalizeEntry(entry.name) ?: return@forEach
-                if (!isAllowed(relative)) return@forEach
-                coroutineContext.ensureActive()
-                val destination = File(root, relative).canonicalFile
-                if (!destination.path.startsWith(root.path + File.separator)) return@forEach
-                destination.parentFile?.mkdirs()
-                zip.getInputStream(entry).use { source ->
-                    destination.outputStream().use { sink -> source.copyTo(sink, BUFFER) }
+            try {
+                // 新实例已包含版本文件。只拒绝实际冲突，禁止覆盖用户存档。
+                // New instances already contain metadata. Reject conflicting files, not populated roots.
+                for (entry in zip.entries()) {
+                    if (entry.name == MANIFEST || entry.isDirectory) continue
+                    val relative = normalizeEntry(entry.name) ?: continue
+                    if (!isAllowed(relative)) continue
+                    coroutineContext.ensureActive()
+                    val destination = File(root, relative).canonicalFile
+                    if (!destination.path.startsWith(root.path + File.separator)) continue
+                    if (destination.exists() || destination in destinations) {
+                        throw TransferException(TransferException.Reason.IO_ERROR)
+                    }
+                    val staged = File(staging, destinations.size.toString())
+                    zip.getInputStream(entry).use { source ->
+                        staged.outputStream().use { sink -> source.copyTo(sink, BUFFER) }
+                    }
+                    destinations[destination] = staged
+                    bytes += entry.size
+                    onImport(destinations.size)
                 }
-                files++
-                bytes += entry.size.coerceAtLeast(0)
-                onImport(files)
+                commitTransfer(destinations)
+                return@withContext TransferResult(profile, root, destinations.size, bytes)
+            } finally {
+                FileUtils.deleteQuietly(staging)
             }
-            TransferResult(profile, root, files, bytes)
+        }
+    }
+
+    // 只回滚本次新增的文件，保留原目录和已有内容。
+    // Roll back only files added by this import, preserving existing contents.
+    internal suspend fun commitTransfer(destinations: Map<File, File>) {
+        val installed = mutableListOf<File>()
+        try {
+            for ((destination, staged) in destinations) {
+                coroutineContext.ensureActive()
+                Files.createDirectories(destination.parentFile!!.toPath())
+                Files.move(staged.toPath(), destination.toPath())
+                installed.add(destination)
+            }
+        } catch (failure: Exception) {
+            installed.asReversed().forEach { file ->
+                runCatching { Files.deleteIfExists(file.toPath()) }.onFailure { failure.addSuppressed(it) }
+            }
+            throw failure
         }
     }
 

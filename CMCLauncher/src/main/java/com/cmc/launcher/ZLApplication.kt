@@ -24,6 +24,7 @@ import com.cmc.launcher.setting.loadAllSettings
 import com.cmc.launcher.ui.activities.showFatalError
 import com.cmc.launcher.ui.activities.showLauncherCrash
 import com.cmc.launcher.utils.CrashReporter
+import com.cmc.launcher.utils.StartupTiming
 import com.cmc.launcher.utils.device.Architecture
 import com.cmc.launcher.utils.logging.Logger
 import com.cmc.launcher.utils.network.TLSSecurity
@@ -47,6 +48,7 @@ class ZLApplication : Application(), SingletonImageLoader.Factory {
     private val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
+        StartupTiming.begin()
         GlobalContext = this
         refreshContext(this)
 
@@ -82,6 +84,7 @@ class ZLApplication : Application(), SingletonImageLoader.Factory {
             com.cmc.launcher.setting.enums.applyLanguage(com.cmc.launcher.setting.AllSettings.launcherLanguage.state)
 
             Logger.initialize(this)
+            StartupTiming.mark("Application initialized")
 
             PathManager.DIR_FILES_PRIVATE = getDir("files", MODE_PRIVATE)
             DEVICE_ARCHITECTURE = Architecture.getDeviceArchitecture()

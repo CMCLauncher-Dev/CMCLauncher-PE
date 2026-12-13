@@ -3,18 +3,17 @@ package com.cmc.launcher.game.version.installed
 import com.cmc.launcher.game.path.getGameHome
 import com.cmc.launcher.game.path.getVersionsHome
 import com.cmc.launcher.game.version.installed.utils.parseJsonToVersionInfo
+import com.cmc.launcher.game.version.installed.utils.parseVersionText
 import com.cmc.launcher.utils.logging.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import com.cmc.launcher.coroutine.RefreshQueue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.apache.commons.io.FileUtils
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -23,7 +22,7 @@ private const val TAG = "VersionsManager"
 
 object VersionsManager {
     private val scope = CoroutineScope(Dispatchers.IO)
-    private val mutex = Mutex()
+    private val refreshes = RefreshQueue(scope)
     private val listeners: MutableList<suspend () -> Unit> = CopyOnWriteArrayList()
 
     fun registerListener(listener: suspend () -> Unit) {
@@ -44,7 +43,6 @@ object VersionsManager {
     private val _currentVersion = MutableStateFlow<Version?>(null)
     val currentVersion = _currentVersion.asStateFlow()
 
-    private var currentJob: Job? = null
 
     private val _isRefreshing = MutableStateFlow(false)
 
@@ -58,74 +56,68 @@ object VersionsManager {
     }
 
     fun refresh(tag: String, trySetVersion: String? = null) {
-        currentJob?.cancel()
-        currentJob = scope.launch {
-            mutex.withLock {
-                _isRefreshing.update { true }
-                try {
-                    Logger.debug(TAG, "Initiated by $tag: starting to refresh the version list.")
-                    val gameHome = getGameHome()
-                    if (trySetVersion != null) {
-                        saveCurrentVersion(trySetVersion, refresh = false)
-                        Logger.debug(TAG, "Has attempted to save the current version: $trySetVersion")
-                    }
-                    _versions.update { emptyList() }
-                    val newVersions = mutableListOf<Version>()
-                    File(getVersionsHome(gameHome)).listFiles()?.forEach { versionFile ->
-                        // 旧任务被取消后要尽快退出目录扫描，避免和新任务抢同一把锁。
-                        // Bail out of a cancelled scan promptly instead of holding the lock.
-                        currentCoroutineContext().ensureActive()
-                        runCatching {
-                            processVersionFile(gameHome, versionFile)
-                        }.getOrNull()?.let {
-                            newVersions.add(it)
-                        }
-                    }
-                    _versions.update { newVersions.sortedWith(VersionComparator) }
-                    gameInfo = refreshCurrentInfo(gameHome)
-                    Logger.debug(TAG, "Version list refreshed, refreshing the current version now.")
-                    refreshCurrentVersion()
-                    listeners.forEach { listener ->
-                        runCatching { listener() }.onFailure { e ->
-                            Logger.error(TAG, "A version refresh listener threw an exception.", e)
-                        }
-                    }
-                    VersionViewModelStores.clearStale(newVersions)
-                } finally {
-                    // 取消时也必须复位，否则刷新按钮会一直处于禁用状态。
-                    // Reset on cancellation too, otherwise the refresh button stays disabled.
-                    _isRefreshing.update { false }
+        refreshes.submit {
+            _isRefreshing.update { true }
+            try {
+                Logger.debug(TAG, "Initiated by $tag: starting to refresh the version list.")
+                val gameHome = getGameHome()
+                if (trySetVersion != null) {
+                    saveCurrentVersion(trySetVersion, refresh = false)
+                    Logger.debug(TAG, "Has attempted to save the current version: $trySetVersion")
                 }
+                val scanStart = System.nanoTime()
+                val newVersions = mutableListOf<Version>()
+                File(getVersionsHome(gameHome)).listFiles()?.forEach { versionFile ->
+                    // 旧任务被取消后要尽快退出目录扫描，避免和新任务抢同一把锁。
+                    // Bail out of a cancelled scan promptly instead of holding the lock.
+                    currentCoroutineContext().ensureActive()
+                    runCatching {
+                        readVersion(gameHome, versionFile.name, manifests)
+                    }.getOrNull()?.let {
+                        newVersions.add(it)
+                    }
+                }
+                val sorted = newVersions.sortedWith(VersionComparator)
+                currentCoroutineContext().ensureActive()
+                manifests.retainScanned()
+                _versions.value = sorted
+                val scanMs = (System.nanoTime() - scanStart) / 1_000_000
+                Logger.info(TAG, "Scanned ${sorted.size} versions in $scanMs ms")
+                gameInfo = refreshCurrentInfo(gameHome)
+                Logger.debug(TAG, "Version list refreshed, refreshing the current version now.")
+                refreshCurrentVersion()
+                listeners.forEach { listener ->
+                    runCatching { listener() }.onFailure { e ->
+                        if (e is CancellationException) throw e
+                        Logger.error(TAG, "A version refresh listener threw an exception.", e)
+                    }
+                }
+                VersionViewModelStores.clearStale(newVersions)
+            } finally {
+                // 取消时也必须复位，否则刷新按钮会一直处于禁用状态。
+                // Reset on cancellation too, otherwise the refresh button stays disabled.
+                _isRefreshing.update { false }
             }
         }
     }
 
-    suspend fun waitForRefresh() {
-        mutex.withLock {}
-    }
+    suspend fun waitForRefresh() = refreshes.awaitLatest()
 
-    private fun processVersionFile(gameHome: String, versionFile: File): Version? {
-        val version = loadVersion(gameHome, versionFile.name) ?: return null
-        Logger.info(TAG,
-            "Identified and added version: ${version.getVersionName()}, " +
-                    "Path: (${version.getVersionPath()}), " +
-                    "Info: ${version.getVersionInfo()?.getInfoString()}"
-        )
-        return version
-    }
+    // 只复用未变化的清单解析结果，配置和启动参数始终重新加载。
+    // Reuse only unchanged manifest data. Rebuild mutable launch state on each scan.
+    private val manifests = ManifestCache<VersionInfo>()
 
-    fun loadVersion(gameHome: String, versionName: String): Version? {
+    fun loadVersion(gameHome: String, versionName: String): Version? =
+        readVersion(gameHome, versionName, null)
+
+    private fun readVersion(gameHome: String, versionName: String, cache: ManifestCache<VersionInfo>?): Version? {
         val versionFile = File(getVersionsHome(gameHome), versionName)
         if (!versionFile.exists() || !versionFile.isDirectory) return null
 
-        var isVersion = false
-
         val jsonFile = File(versionFile, "${versionFile.name}.json")
         val versionInfo = if (jsonFile.exists() && jsonFile.isFile) {
-            parseJsonToVersionInfo(jsonFile)?.also {
-
-                isVersion = true
-            }
+            if (cache == null) parseJsonToVersionInfo(jsonFile)
+            else cache.read(jsonFile, ::parseVersionText)
         } else {
             null
         }
@@ -137,7 +129,7 @@ object VersionsManager {
             gameHome,
             versionConfig,
             versionInfo,
-            isVersion,
+            versionInfo != null,
             versionInfo.getVersionType()
         )
     }

@@ -22,9 +22,17 @@ run {
     val manifestFile = file("gradle/vendored-deps.json")
     if (manifestFile.isFile) {
         val entries = (groovy.json.JsonSlurper().parse(manifestFile) as Map<*, *>)["files"] as List<*>
+        // 仅明确指定 Lite 的构建可跳过压缩包，混合构建仍需完整资源。
+        // Skip archives only for explicit Lite builds. Mixed builds need all assets.
+        val requested = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+        val liteOnly = requested.isNotEmpty() && requested.all {
+            it.contains("Lite", ignoreCase = true) || it == "clean"
+        } && requested.any { it.contains("Lite", ignoreCase = true) }
         entries.forEach { raw ->
             val entry = raw as Map<*, *>
             val path = entry["path"] as String
+            if (liteOnly && path.startsWith("CMCLauncher/src/main/assets/runtimes/jre-") &&
+                path.endsWith(".tar.xz")) return@forEach
             val size = (entry["size"] as Number).toLong()
             val expected = entry["sha256"] as String
             val target = file(path)

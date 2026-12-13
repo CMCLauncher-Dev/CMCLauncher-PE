@@ -55,8 +55,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             PetLib/rust/target
-          key: petlib-rust-${{ runner.os }}-${{ hashFiles('PetLib/rust/Cargo.lock') }}
-          restore-keys: petlib-rust-${{ runner.os }}-
+          key: petlib-rust-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('PetLib/rust/Cargo.lock') }}
+          restore-keys: petlib-rust-${{ runner.os }}-${{ matrix.arch }}-
 
       - name: Install cargo-ndk
         run: |

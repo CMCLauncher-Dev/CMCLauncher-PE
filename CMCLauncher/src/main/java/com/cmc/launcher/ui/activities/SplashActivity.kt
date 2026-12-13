@@ -32,12 +32,14 @@ import com.cmc.launcher.ui.screens.splash.SplashScreen
 import com.cmc.launcher.ui.theme.CMCLauncherTheme
 import com.cmc.launcher.ui.theme.backgroundColor
 import com.cmc.launcher.ui.theme.onBackgroundColor
+import com.cmc.launcher.utils.StartupTiming
 import com.cmc.launcher.utils.logging.Logger
 import com.cmc.launcher.viewmodel.SplashBackStackViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,6 +97,7 @@ class SplashActivity : BaseAppCompatActivity() {
                 prepareUnpackItems()
             }
 
+            StartupTiming.mark("Components checked")
             if (areAllTasksFinished()) {
                 finishSplash()
             } else {
@@ -156,8 +159,18 @@ class SplashActivity : BaseAppCompatActivity() {
             )
         )
         items.sort()
-        items.forEach { item ->
-            item.updateState(item.task.checkState())
+        // 最多并行校验两个组件，避免在移动存储上产生过多随机读取。
+        // Limit concurrent verification to two components to bound storage contention.
+        coroutineScope {
+            val queue = java.util.concurrent.ConcurrentLinkedQueue(items)
+            repeat(2) {
+                launch {
+                    while (true) {
+                        val item = queue.poll() ?: break
+                        item.updateState(item.task.checkState())
+                    }
+                }
+            }
         }
         return items
     }

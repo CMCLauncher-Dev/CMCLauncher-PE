@@ -1,6 +1,7 @@
 package com.cmc.launcher.game.path
 
 import android.content.Context
+import com.cmc.launcher.coroutine.RefreshQueue
 import com.cmc.launcher.context.GlobalContext
 import com.cmc.launcher.database.AppDatabase
 import com.cmc.launcher.game.version.installed.VersionsManager
@@ -15,10 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -29,7 +26,7 @@ private const val TAG = "GamePathManager"
 
 object GamePathManager {
     private val scope = CoroutineScope(Dispatchers.IO)
-    private val mutex = Mutex()
+    private val reloads = RefreshQueue(scope)
     private val defaultGamePath = File(PathManager.DIR_FILES_EXTERNAL, ".minecraft").absolutePath
 
     const val DEFAULT_ID = "default"
@@ -38,7 +35,6 @@ object GamePathManager {
     val gamePathData = _gamePathData.asStateFlow()
 
     private val _currentPath = MutableStateFlow(defaultGamePath)
-    private val _loaded = MutableStateFlow(false)
 
     val currentPath = _currentPath.asStateFlow()
 
@@ -50,42 +46,23 @@ object GamePathManager {
     private val gamePathDao by lazy { database.gamePathDao() }
 
     fun reloadPath() {
-        scope.launch {
-            mutex.withLock {
-                _gamePathData.update { emptyList() }
+        reloads.submit {
+            val paths = gamePathDao.getAllPaths().sortedBy { it.title }
+            _gamePathData.value = listOf(GamePath(DEFAULT_ID, "", defaultGamePath)) + paths
 
-                val newValue = mutableListOf<GamePath>()
-
-                newValue.add(0, GamePath(DEFAULT_ID, "", defaultGamePath))
-
-                run parseConfig@{
-
-                    val paths = gamePathDao.getAllPaths()
-                    newValue.addAll(paths.sortedBy { it.title })
-                }
-
-                _gamePathData.update { newValue }
-
-                if (canHandlePermission &&  !hasStoragePermission) {
-                    _currentPath.update { defaultGamePath }
-                    saveDefaultPath(false)
-                } else {
-                    refreshCurrentPath(false)
-                }
-
-                VersionsManager.refresh("GamePathManager.reloadPath")
-                _loaded.value = true
-                Logger.info(TAG, "Loaded ${_gamePathData.value.size} game paths")
+            if (canHandlePermission && !hasStoragePermission) {
+                _currentPath.update { defaultGamePath }
+                saveDefaultPath(false)
+            } else {
+                refreshCurrentPath(false)
             }
+
+            VersionsManager.refresh("GamePathManager.reloadPath")
+            Logger.info(TAG, "Loaded ${_gamePathData.value.size} game paths")
         }
     }
 
-    suspend fun waitForRefresh(timeoutMillis: Long = 10_000L) {
-        // 冷启动时 reloadPath 可能还没真正开始，先等第一次加载完成信号，再等互斥锁。
-        // On cold start reloadPath may not have started yet; wait for the first load signal first.
-        runCatching { withTimeoutOrNull(timeoutMillis) { _loaded.first { it } } }
-        mutex.withLock {}
-    }
+    suspend fun waitForRefresh() = reloads.awaitLatest()
 
     private fun String.createNoMediaFile() {
         runCatching {

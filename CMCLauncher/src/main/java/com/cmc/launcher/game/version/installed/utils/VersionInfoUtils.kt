@@ -43,9 +43,15 @@ private val LOADER_DETECTORS = listOf<(String) -> String?>(
     }
 )
 
-fun parseJsonToVersionInfo(jsonFile: File): VersionInfo? {
+fun parseJsonToVersionInfo(jsonFile: File): VersionInfo? =
+    runCatching { parseVersionText(jsonFile.readText()) }.getOrElse {
+        Logger.error(TAG, "Error reading version json", it)
+        null
+    }
+
+internal fun parseVersionText(text: String): VersionInfo? {
     return runCatching {
-        val jsonObject = JsonParser.parseString(jsonFile.readText()).asJsonObject
+        val jsonObject = JsonParser.parseString(text).asJsonObject
         val quickPlay = runCatching {
             ensureQuickPlay(jsonObject)
         }.getOrElse { e ->

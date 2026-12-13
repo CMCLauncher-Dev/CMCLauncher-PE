@@ -11,3 +11,7 @@
 /LWJGL/compileOnly/*.jar
 /Terracotta/src/main/jniLibs/**/*.so
 !/gradle/wrapper/gradle-wrapper.jar
+.gradle/
+.kotlin/
+build/
+local.properties

@@ -41,7 +41,9 @@ object JreRemote {
     }
 
     fun packFor(packs: Map<String, RemoteJrePack>, jreName: String, arch: String): RemoteJrePack? {
-        val pack = packs[jreName] ?: return null
+        // 清单按资源目录命名，兼容旧的内部名称。
+        // Manifest keys use asset directories. Also accept legacy internal names.
+        val pack = packs[jreName] ?: packs[jreName.replaceFirst("Internal-", "jre-")] ?: return null
         val universal = pack.files.firstOrNull { it.name == "universal.tar.xz" } ?: return null
         val bins = pack.files.firstOrNull { it.name == "bin-$arch.tar.xz" } ?: return null
         return pack.copy(files = listOf(universal, bins))
@@ -76,14 +78,17 @@ object JreRemote {
                     val buffer = ByteArray(1 shl 16)
                     var downloaded = 0L
                     var lastReportAt = 0L
+                    var lastPercent = -1
                     while (true) {
                         val read = input.read(buffer)
                         if (read < 0) break
                         digest.update(buffer, 0, read)
                         output.write(buffer, 0, read)
                         downloaded += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastReportAt >= 200L) {
+                        val now = System.nanoTime()
+                        val percent = if (total > 0) (downloaded * 100 / total).toInt() else 0
+                        if (percent != lastPercent && percent < 100 && now - lastReportAt >= 200_000_000L) {
+                            lastPercent = percent
                             lastReportAt = now
                             onProgress(downloaded, total)
                         }

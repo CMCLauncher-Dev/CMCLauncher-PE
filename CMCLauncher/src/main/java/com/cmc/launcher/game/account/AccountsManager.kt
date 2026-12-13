@@ -20,7 +20,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.apache.commons.io.FileUtils
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 // 日志标签
 // Log tag
@@ -47,7 +48,8 @@ object AccountsManager {
 
     // 账号列表（线程安全）及其响应式流
     // Account list (thread-safe) and its reactive flow
-    private val _accounts = CopyOnWriteArrayList<Account>()
+    private val accountMutex = Mutex()
+    private val _accounts get() = _accountsFlow.value
     private val _accountsFlow = MutableStateFlow<List<Account>>(emptyList())
     val accountsFlow = _accountsFlow.asStateFlow()
 
@@ -58,7 +60,8 @@ object AccountsManager {
 
     // Auth Server 列表（线程安全）及其响应式流
     // Auth Server list (thread-safe) and its reactive flow
-    private val _authServers = CopyOnWriteArrayList<AuthServer>()
+    private val serverMutex = Mutex()
+    private val _authServers get() = _authServersFlow.value
     private val _authServersFlow = MutableStateFlow<List<AuthServer>>(emptyList())
     val authServersFlow = _authServersFlow.asStateFlow()
 
@@ -83,7 +86,7 @@ object AccountsManager {
      */
     fun reloadAccounts() {
         scope.launch {
-            suspendReloadAccounts()
+            accountMutex.withLock { suspendReloadAccounts() }
         }
     }
 
@@ -109,15 +112,11 @@ object AccountsManager {
      * first account if the currently configured account no longer exists.
      */
     private suspend fun suspendReloadAccounts() {
-        val loadedAccounts = accountDao.getAllAccounts()
-        _accounts.clear()
-        _accounts.addAll(loadedAccounts)
-
-        _accounts.sortWith(compareBy<Account>(
-            { it.accountTypePriority() },
-            { it.username },
-        ))
-        _accountsFlow.value = _accounts.toList()
+        // 查询和发布串行执行，读者只会看到完整的排序结果。
+        // Serialize reads and publication so consumers see only complete snapshots.
+        _accountsFlow.value = accountDao.getAllAccounts().sortedWith(
+            compareBy<Account>({ it.accountTypePriority() }, { it.username })
+        )
 
         if (_accounts.isNotEmpty() && !isAccountExists(AllSettings.currentAccount.getValue())) {
             setCurrentAccountInternal(_accounts[0])
@@ -139,13 +138,9 @@ object AccountsManager {
      */
     fun reloadAuthServers() {
         scope.launch {
-            val loadedServers = authServerDao.getAllServers()
-            _authServers.clear()
-            _authServers.addAll(loadedServers)
-
-            _authServers.sortWith { o1, o2 -> o1.serverName.compareTo(o2.serverName) }
-            _authServersFlow.value = _authServers.toList()
-
+            serverMutex.withLock {
+                _authServersFlow.value = authServerDao.getAllServers().sortedBy { it.serverName }
+            }
             Logger.info(TAG, "Loaded ${_authServers.size} auth servers")
         }
     }
@@ -306,7 +301,7 @@ object AccountsManager {
      * On success it becomes the current account, then the account list is
      * reloaded.
      */
-    suspend fun suspendSaveAccount(account: Account) {
+    suspend fun suspendSaveAccount(account: Account) = accountMutex.withLock {
         runCatching {
             accountDao.saveAccount(account)
             Logger.info(TAG, "Saved account: ${account.username}")
@@ -329,10 +324,11 @@ object AccountsManager {
      */
     fun deleteAccount(account: Account) {
         scope.launch {
-            accountDao.deleteAccount(account)
-            val skinFile = account.getSkinFile()
-            FileUtils.deleteQuietly(skinFile)
-            suspendReloadAccounts()
+            accountMutex.withLock {
+                accountDao.deleteAccount(account)
+                FileUtils.deleteQuietly(account.getSkinFile())
+                suspendReloadAccounts()
+            }
         }
     }
 
