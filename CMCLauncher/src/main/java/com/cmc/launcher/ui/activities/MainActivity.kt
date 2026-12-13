@@ -36,6 +36,7 @@ import com.cmc.launcher.filemanager.FileManagerLauncher
 import com.cmc.launcher.filemanager.events.FileManagerEvent
 import com.cmc.launcher.filemanager.events.FileManagerEventRegistrar
 import com.cmc.launcher.game.control.ControlManager
+import com.cmc.launcher.game.path.GamePathManager
 import com.cmc.launcher.game.path.getVersionsHome
 import com.cmc.launcher.game.plugin.PluginLoader
 import com.cmc.launcher.game.renderer.Renderers
@@ -142,6 +143,9 @@ class MainActivity : BaseAppCompatActivity() {
         super.onCreate(savedInstanceState)
         requestedOrientation = AllSettings.launcherOrientation.state.requestedOrientation
 
+        // 先触发路径/版本加载，快捷启动才能等到真正的刷新完成。
+        // Kick off path/version loading first so a shortcut launch can wait for the real refresh.
+        refreshData()
         val isImporting = handleImportIfNeeded(intent)
         handleShortcutLaunch(intent)
 
@@ -151,7 +155,6 @@ class MainActivity : BaseAppCompatActivity() {
             PluginLoader.loadAllPlugins(this@MainActivity, false)
             com.cmc.launcher.game.plugin.host.PluginHost.load(this@MainActivity)
         }
-        refreshData()
 
         NotificationManager.initManager(this)
 
@@ -566,6 +569,7 @@ class MainActivity : BaseAppCompatActivity() {
         if (!intent.getBooleanExtra(EXTRA_SHORTCUT_LAUNCH_LAST, false)) return
         intent.removeExtra(EXTRA_SHORTCUT_LAUNCH_LAST)
         lifecycleScope.launch {
+            GamePathManager.waitForRefresh()
             VersionsManager.waitForRefresh()
             launchGameViewModel.tryLaunch()
         }

@@ -179,20 +179,36 @@ object RuntimesManager {
         updateProgress: (Int, Array<Any>) -> Unit = { _, _ -> }
     ) = withContext(Dispatchers.IO) {
         val dest = RUNTIME_FOLDER.child(name)
+        val temp = File(RUNTIME_FOLDER, "$name.installing-${System.nanoTime()}")
+        val backup = File(RUNTIME_FOLDER, "$name.backup-${System.nanoTime()}")
         try {
-            if (dest.exists()) FileUtils.deleteDirectory(dest)
-            installRuntimeNoRemove(universalFileInputStream, dest, updateProgress)
-            installRuntimeNoRemove(platformBinsInputStream, dest, updateProgress)
-
-            unpack200(PathManager.DIR_NATIVE_LIB, dest.absolutePath)
-
-            val versionFile = File(dest, "version")
-            versionFile.writeText(binPackVersion)
-
+            FileUtils.deleteDirectory(temp)
+            installRuntimeNoRemove(universalFileInputStream, temp, updateProgress)
+            installRuntimeNoRemove(platformBinsInputStream, temp, updateProgress)
+            unpack200(PathManager.DIR_NATIVE_LIB, temp.absolutePath)
+            // 先解压到临时目录，成功后再替换旧目录；失败时旧环境原样保留。
+            // Stage the new runtime first and swap it in only on success, keeping the old one intact.
+            if (dest.exists() && !dest.renameTo(backup)) {
+                throw IOException("Failed to move the existing runtime aside")
+            }
+            if (!temp.renameTo(dest)) {
+                if (backup.exists()) backup.renameTo(dest)
+                throw IOException("Failed to move the new runtime into place")
+            }
+            FileUtils.deleteDirectory(backup)
             forceReload(name)
+            binPackVersion
         } catch (e: Exception) {
-            FileUtils.deleteDirectory(dest)
+            FileUtils.deleteDirectory(temp)
+            if (!dest.exists() && backup.exists()) backup.renameTo(dest)
             throw e
+        }
+    }
+
+    fun markRuntimeInstalled(name: String, version: String) {
+        runCatching {
+            val dest = RUNTIME_FOLDER.child(name)
+            if (dest.isDirectory) File(dest, "version").writeText(version)
         }
     }
 

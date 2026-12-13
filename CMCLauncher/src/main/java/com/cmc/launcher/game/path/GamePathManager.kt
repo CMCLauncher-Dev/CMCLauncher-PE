@@ -15,8 +15,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -36,6 +38,7 @@ object GamePathManager {
     val gamePathData = _gamePathData.asStateFlow()
 
     private val _currentPath = MutableStateFlow(defaultGamePath)
+    private val _loaded = MutableStateFlow(false)
 
     val currentPath = _currentPath.asStateFlow()
 
@@ -71,12 +74,16 @@ object GamePathManager {
                 }
 
                 VersionsManager.refresh("GamePathManager.reloadPath")
+                _loaded.value = true
                 Logger.info(TAG, "Loaded ${_gamePathData.value.size} game paths")
             }
         }
     }
 
-    suspend fun waitForRefresh() {
+    suspend fun waitForRefresh(timeoutMillis: Long = 10_000L) {
+        // 冷启动时 reloadPath 可能还没真正开始，先等第一次加载完成信号，再等互斥锁。
+        // On cold start reloadPath may not have started yet; wait for the first load signal first.
+        runCatching { withTimeoutOrNull(timeoutMillis) { _loaded.first { it } } }
         mutex.withLock {}
     }
 
