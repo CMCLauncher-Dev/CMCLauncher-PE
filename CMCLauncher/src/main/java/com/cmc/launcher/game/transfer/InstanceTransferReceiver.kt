@@ -207,12 +207,10 @@ object InstanceTransferReceiver {
                 remaining -= entry.size
             }
             val root = resolveTarget(profile, zip).canonicalFile
-            // 不允许把接收内容直接铺进已有非空目录，避免覆盖原有实例文件。
-            // Refuse to unpack into a non-empty directory so existing instance files are not overwritten.
-            if (root.exists() && root.list()?.isNotEmpty() == true) {
-                throw TransferException(TransferException.Reason.IO_ERROR)
-            }
+            // 目标目录允许由调用方预先写入实例配置，但已有文件一律不覆盖。
+            // The target directory may already hold files written by the resolver; never overwrite them.
             if (!root.isDirectory && !root.mkdirs()) throw TransferException(TransferException.Reason.IO_ERROR)
+            val written = HashSet<String>()
             var files = 0
             var bytes = 0L
             zip.entries().asSequence().forEach { entry ->
@@ -222,6 +220,8 @@ object InstanceTransferReceiver {
                 coroutineContext.ensureActive()
                 val destination = File(root, relative).canonicalFile
                 if (!destination.path.startsWith(root.path + File.separator)) return@forEach
+                if (!written.add(destination.path)) return@forEach
+                if (destination.exists()) throw TransferException(TransferException.Reason.IO_ERROR)
                 destination.parentFile?.mkdirs()
                 zip.getInputStream(entry).use { source ->
                     destination.outputStream().use { sink -> source.copyTo(sink, BUFFER) }

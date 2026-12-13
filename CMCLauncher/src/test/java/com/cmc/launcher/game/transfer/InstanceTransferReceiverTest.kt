@@ -297,6 +297,44 @@ class InstanceTransferReceiverTest {
     private fun profile(name: String): String =
         """{"Name":"$name","Description":"test","GameVersion":"1.20.1","Loader":"fabric","LoaderVersion":"0.15.0"}"""
 
+    @Test(timeout = 60000)
+    fun refusesToOverwriteFilesAlreadyInTarget() {
+        assumeTrue(ready)
+        val payload = archive(manifest = profile("Overwrite"), entries = mapOf("options.txt" to "fresh"))
+        val sender = startSender(payload)
+        val target = Files.createTempDirectory("transfer-overwrite").toFile()
+        try {
+            File(target, "options.txt").writeText("existing")
+            val error = runCatching {
+                runBlocking { InstanceTransferReceiver.receive("127.0.0.1:${sender.port}", target) }
+            }.exceptionOrNull()
+            assertTrue(error is TransferException)
+            assertEquals(TransferException.Reason.IO_ERROR, (error as TransferException).reason)
+            assertEquals("existing", File(target, "options.txt").readText())
+        } finally {
+            sender.stop()
+            target.deleteRecursively()
+        }
+    }
+
+    @Test(timeout = 60000)
+    fun importsBesideFilesWrittenByResolver() {
+        assumeTrue(ready)
+        val payload = archive(manifest = profile("Preseeded"), entries = mapOf("options.txt" to "lang:zh_cn"))
+        val sender = startSender(payload)
+        val target = Files.createTempDirectory("transfer-preseed").toFile()
+        try {
+            File(target, "Priimported.json").writeText("{}")
+            val result = runBlocking { InstanceTransferReceiver.receive("127.0.0.1:${sender.port}", target) }
+            assertEquals(1, result.files)
+            assertEquals("lang:zh_cn", File(target, "options.txt").readText())
+            assertEquals("{}", File(target, "Priimported.json").readText())
+        } finally {
+            sender.stop()
+            target.deleteRecursively()
+        }
+    }
+
     private fun archive(
         manifest: String?,
         entries: Map<String, String>,
