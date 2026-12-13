@@ -25,6 +25,8 @@ object TaskSystem {
     fun submitTask(task: Task) {
         synchronized(submitLock) {
             if (_tasksFlow.value.any { it.id == task.id }) return
+            // A cancelled task may still be completing; make sure the slot is free before re-registering.
+            allJobs.remove(task.id)?.cancel()
             addTask(task)
             TaskKeepAlive.acquire()
             val job = scope.launch(task.dispatcher) {
@@ -42,7 +44,7 @@ object TaskSystem {
             allJobs[task.id] = job
             job.invokeOnCompletion {
                 try {
-                    onTaskEnded(task)
+                    onTaskEnded(task, job)
                 } finally {
                     TaskKeepAlive.release()
                 }
@@ -62,30 +64,37 @@ object TaskSystem {
     fun removeTaskEndedListener(taskId: String) =
         allListeners.remove(taskId)
 
-    private fun onTaskEnded(task: Task) {
+    private fun onTaskEnded(task: Task, job: Job?) {
+        // 只清理仍属于这个协程实例的任务；同 id 被取消后重建时，旧协程的完成回调不能再动新任务。
+        // Only clean up when this job is still the registered owner, so a reused id is not torn down
+        // by the completion callback of an already-cancelled job.
+        if (job != null && allJobs[task.id] !== job) return
         removeTask(task)
         runCatching {
             allListeners[task.id]?.invoke()
         }
-        allJobs.remove(task.id)
+        if (job == null) allJobs.remove(task.id) else allJobs.remove(task.id, job)
         removeTaskEndedListener(task.id)
     }
 
-    private fun onTaskCanceled(task: Task) {
+    private fun onTaskCanceled(task: Task, job: Job?) {
         scope.launch {
             task.onCancel()
         }
-        onTaskEnded(task)
+        onTaskEnded(task, job)
     }
 
     fun cancelTask(task: Task) {
-        allJobs[task.id]?.cancel()
-        onTaskCanceled(task)
+        val job = allJobs[task.id]
+        job?.cancel()
+        onTaskCanceled(task, job)
     }
 
     fun cancelTask(id: String) {
-        allJobs[id]?.cancel()
-        _tasksFlow.value.find { it.id == id }?.let { onTaskCanceled(it) }
+        val task = _tasksFlow.value.find { it.id == id }
+        val job = allJobs[id]
+        job?.cancel()
+        if (task != null) onTaskCanceled(task, job)
     }
 
     fun containsTask(task: Task) = _tasksFlow.value.contains(task)
