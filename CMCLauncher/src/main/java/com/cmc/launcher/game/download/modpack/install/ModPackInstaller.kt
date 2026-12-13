@@ -187,20 +187,14 @@ class ModPackInstaller(
                     dispatcher = Dispatchers.IO,
                     title = androidText(R.string.download_modpack_download)
                 ) { task ->
-                    val downloadTask = ModDownloader(modpackInfo.files)
-                    downloadTask.startDownload(task)
+                    gameDownloadInfo = modpackInfo.downloadModsAndResolveLoader(task, targetVersionName)
                 }
 
                 addTask(
                     id = "ModPack.Retrieve.Loader",
-                    title = androidText(R.string.download_modpack_get_loaders),
+                    title = androidText(R.string.minecraft_download_stat_download_task),
                     icon = R.drawable.ic_build_outlined
                 ) { _ ->
-
-                    gameDownloadInfo = modpackInfo.retrieveLoaderTask(
-                        targetVersionName = targetVersionName
-                    )
-
                     val gameInstaller = GameInstaller(
                         context = context,
                         info = gameDownloadInfo,

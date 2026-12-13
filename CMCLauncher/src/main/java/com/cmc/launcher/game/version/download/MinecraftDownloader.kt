@@ -33,7 +33,8 @@ class MinecraftDownloader(
     private val onThrowable: ((throwable: Throwable) -> Unit)? = null,
     private val maxDownloadThreads: Int = AllSettings.downloadConnections.state
 ) {
-    private var allDownloadTasks = mutableListOf<DownloadTask>()
+    private val allDownloadTasks = mutableListOf<DownloadTask>()
+    private val scheduledObjects = HashSet<String>()
 
     private fun <R> getTaskMessage(
         download: R,
@@ -52,6 +53,8 @@ class MinecraftDownloader(
             id = DOWNLOADER_TAG,
             dispatcher = Dispatchers.Default,
             task = { task ->
+                allDownloadTasks.clear()
+                scheduledObjects.clear()
                 task.updateProgress(-1f)
                 task.updateMessage(
                     getTaskMessage(androidText(R.string.minecraft_download_stat_download_task), null)
@@ -168,7 +171,7 @@ class MinecraftDownloader(
                 }
             }
         )
-        downloader.loadAssetsDownload(assetsIndex) { urls, hash, targetFile, size ->
+        downloader.loadAssetsDownload(assetsIndex, scheduledObjects = scheduledObjects) { urls, hash, targetFile, size ->
             scheduleDownload(urls, hash, targetFile, size)
         }
         downloader.loadLibraryDownloads(gameManifest) { urls, hash, targetFile, size, isDownloadable ->

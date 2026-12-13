@@ -95,19 +95,25 @@ class BaseMinecraftDownloader(
         assetIndex: AssetIndexJson?,
         resourcesTargetDir: File = resourcesTarget,
         assetsTargetDir: File = assetsTarget,
+        scheduledObjects: MutableSet<String> = HashSet(),
         scheduleDownload: (urls: List<String>, hash: String?, targetFile: File, size: Long) -> Unit
     ) {
-        assetIndex?.objects?.forEach { (path, objectInfo) ->
-            currentCoroutineContext().ensureActive()
-
-            val hashedPath = "${objectInfo.hash.substring(0, 2)}/${objectInfo.hash}"
-            val targetPath = if (assetIndex.isMapToResources) resourcesTargetDir else assetsTargetDir
-            val targetFile: File = if (assetIndex.isVirtual || assetIndex.isMapToResources) {
-                File(targetPath, path)
-            } else {
-                File(targetPath, "objects/${hashedPath}".replace("/", File.separator))
-            }
-            scheduleDownload("$MINECRAFT_RES$hashedPath".mapBMCLMirrorUrls(), objectInfo.hash, targetFile, objectInfo.size)
+        val objects = assetIndex?.objects ?: return
+        if (objects.isEmpty()) return
+        val roots = MINECRAFT_RES.mapBMCLMirrorUrls()
+        val targets = AssetTargets(
+            directory = if (assetIndex.isMapToResources) resourcesTargetDir else assetsTargetDir,
+            namedFiles = assetIndex.isVirtual || assetIndex.isMapToResources,
+            scheduledObjects = scheduledObjects
+        )
+        val context = currentCoroutineContext()
+        for ((path, info) in objects) {
+            context.ensureActive()
+            val hash = info.hash
+            val target = targets.claim(path, hash) ?: continue
+            val hashedPath = "${hash.substring(0, 2)}/$hash"
+            val urls = roots.map { it + hashedPath }
+            scheduleDownload(urls, hash, target, info.size)
         }
     }
 

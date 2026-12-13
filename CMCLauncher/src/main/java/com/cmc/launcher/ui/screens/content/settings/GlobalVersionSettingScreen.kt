@@ -32,6 +32,8 @@ import androidx.compose.ui.res.stringResource
 import com.cmc.launcher.R
 import com.cmc.launcher.game.version.installed.GraphicsApi
 import com.cmc.launcher.setting.AllSettings
+import com.cmc.launcher.setting.enums.ResolutionRule
+import com.cmc.launcher.ui.components.MenuListLayout
 import com.cmc.launcher.ui.base.BaseScreen
 import com.cmc.launcher.ui.kit.CmcPanel
 import com.cmc.launcher.ui.kit.CmcSection
@@ -41,6 +43,7 @@ import com.cmc.launcher.ui.kit.CmcTextField
 import com.cmc.launcher.ui.screens.NormalNavKey
 import com.cmc.launcher.ui.screens.TitledNavKey
 import com.cmc.launcher.ui.theme.Space
+import com.cmc.launcher.utils.ensureCustomResolutionInitialized
 
 @Composable
 fun GlobalVersionSettingScreen(
@@ -83,7 +86,21 @@ fun GlobalVersionSettingScreen(
                     title = stringResource(R.string.pe_global_version_renderer),
                     caption = stringResource(R.string.pe_global_version_renderer_caption)
                 )
+                val displayContext = LocalContext.current
                 CmcPanel {
+                    MenuListLayout(
+                        modifier = Modifier.fillMaxWidth(),
+                        title = stringResource(R.string.settings_renderer_resolution_rule_title),
+                        items = ResolutionRule.entries,
+                        currentItem = AllSettings.resolutionRule.state,
+                        onItemChange = { rule ->
+                            if (rule == ResolutionRule.CUSTOM) {
+                                ensureCustomResolutionInitialized(displayContext)
+                            }
+                            AllSettings.resolutionRule.save(rule)
+                        },
+                        getItemText = { stringResource(it.nameRes) }
+                    )
                     CmcSwitchRow(
                         title = stringResource(R.string.settings_renderer_sfpew_plugin_layer_title),
                         summary = stringResource(R.string.settings_renderer_sfpew_plugin_layer_summary),

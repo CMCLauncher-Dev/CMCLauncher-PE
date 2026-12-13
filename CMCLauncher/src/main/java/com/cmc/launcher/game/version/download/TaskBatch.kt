@@ -4,15 +4,13 @@ import com.cmc.launcher.coroutine.Task
 import com.cmc.launcher.context.GlobalContext
 import com.cmc.launcher.game.download.engine.BatchDownloader
 import com.cmc.launcher.game.download.engine.BatchProgress
+import com.cmc.launcher.game.download.engine.partitionFiles
 import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.utils.logging.Logger
 import com.cmc.launcher.utils.network.isUsingMobileData
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 private const val TAG = "TaskBatch"
 
@@ -40,7 +38,9 @@ suspend fun Task.runBatchDownloads(
         retryRounds = retryRounds
     )
 
+    val context = currentCoroutineContext()
     reusable.forEach {
+        context.ensureActive()
         batch.stats.registerFile(it.size)
         batch.stats.markFileFinished()
         it.runFileDownloadedTask()
@@ -81,14 +81,7 @@ suspend fun Task.runBatchDownloads(
 private suspend fun verifyExistingFilesConcurrently(
     tasks: List<DownloadTask>
 ): Pair<List<DownloadTask>, List<DownloadTask>> =
-    withContext(Dispatchers.IO.limitedParallelism(LOCAL_VERIFY_PARALLELISM)) {
-        coroutineScope {
-            tasks.map { task ->
-                async { task to task.existingFileValid() }
-            }.awaitAll()
-        }.partition { it.second }
-            .let { (reusable, pending) -> reusable.map { it.first } to pending.map { it.first } }
-    }
+    partitionFiles(tasks, LOCAL_VERIFY_PARALLELISM) { it.existingFileValid() }
 
 private fun progressFor(snapshot: BatchProgress, sizesFullyKnown: Boolean, hasFileCount: Boolean): Float = when {
     sizesFullyKnown && snapshot.totalBytes > 0 ->

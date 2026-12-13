@@ -115,6 +115,17 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+      - name: Upload launcher test results
+        if: always() && matrix.arch == 'arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-tests
+          path: |
+            CMCLauncher/build/reports/tests/testFullDebugUnitTest/
+            CMCLauncher/build/test-results/testFullDebugUnitTest/
+          retention-days: 14
+          if-no-files-found: warn
+
       - name: Upload raw APK
         uses: actions/upload-artifact@v4
         with:
@@ -124,6 +135,7 @@ jobs:
           if-no-files-found: error
 
   release:
+    if: ${{ !contains(github.event.head_commit.message, '[build-only]') }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 120

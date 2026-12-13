@@ -4,6 +4,7 @@ import com.cmc.launcher.R
 import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.coroutine.Task
 import com.cmc.launcher.game.download.engine.findHttpCode
+import com.cmc.launcher.game.download.engine.forEachFileIndex
 import com.cmc.launcher.game.version.download.DownloadFailedException
 import com.cmc.launcher.game.version.download.DownloadTask
 import com.cmc.launcher.game.version.download.runBatchDownloads
@@ -13,12 +14,6 @@ import com.cmc.launcher.utils.logging.Logger
 import com.cmc.launcher.utils.network.isInterruptedIOException
 import io.ktor.server.plugins.NotFoundException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -89,34 +84,29 @@ class ModDownloader(
         )
     }
 
-    private suspend fun prepareAll(resolvedFailures: AtomicInteger, missingMods: AtomicInteger): List<DownloadTask> =
-        coroutineScope {
-            val semaphore = Semaphore(maxDownloadThreads)
-            mods.map { mod ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        try {
-                            prepare(mod)
-                        } catch (_: CancellationException) {
-                            throw CancellationException("mod link resolving cancelled")
-                        } catch (_: FileNotFoundException) {
-
-                            missingMods.incrementAndGet()
-                            null
-                        } catch (_: NotFoundException) {
-
-                            missingMods.incrementAndGet()
-                            null
-                        } catch (e: Exception) {
-                            if (e.isInterruptedIOException()) throw CancellationException("cancelled", e)
-                            Logger.error(TAG, "Failed to resolve mod links: ${mod.outputFile?.name}", e)
-                            resolvedFailures.incrementAndGet()
-                            null
-                        }
-                    }
-                }
-            }.awaitAll().filterNotNull()
+    private suspend fun prepareAll(
+        resolvedFailures: AtomicInteger,
+        missingMods: AtomicInteger
+    ): List<DownloadTask> {
+        val tasks = arrayOfNulls<DownloadTask>(mods.size)
+        forEachFileIndex(mods.size, maxDownloadThreads) { index ->
+            val mod = mods[index]
+            try {
+                tasks[index] = prepare(mod)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: FileNotFoundException) {
+                missingMods.incrementAndGet()
+            } catch (_: NotFoundException) {
+                missingMods.incrementAndGet()
+            } catch (e: Exception) {
+                if (e.isInterruptedIOException()) throw CancellationException("cancelled", e)
+                Logger.error(TAG, "Failed to resolve mod links: ${mod.outputFile?.name}", e)
+                resolvedFailures.incrementAndGet()
+            }
         }
+        return tasks.filterNotNull()
+    }
 
     private suspend fun prepare(mod: ModFile): DownloadTask {
         val file = mod.getFile?.invoke() ?: mod

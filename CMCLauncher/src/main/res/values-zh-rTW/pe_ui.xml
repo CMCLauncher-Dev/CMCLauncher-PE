@@ -354,6 +354,8 @@
     <string name="pe_gv_renderer">渲染器</string>
     <string name="pe_gv_java">Java 執行環境</string>
     <string name="pe_gv_jvm">JVM 參數</string>
+    <string name="pe_resolution_balanced">均衡（最高 900p）</string>
+    <string name="pe_resolution_performance">效能（最高 720p）</string>
     <string name="pe_gv_ram">記憶體分配（MB）</string>
     <string name="pe_gv_auto">留空為自動</string>
     <string name="pe_gv_api">圖形 API</string>

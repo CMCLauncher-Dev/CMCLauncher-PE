@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -37,18 +38,13 @@ import com.cmc.launcher.R
 import com.cmc.launcher.bridge.LoggerBridge
 import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.ui.screens.game.elements.log_parser.LogHighlighter
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.util.Collections
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -65,82 +61,50 @@ fun LogBox(
     val scrollState = rememberLazyListState()
 
     val logList = remember { mutableStateListOf<LogLine>() }
-    val buffer = remember { Collections.synchronizedList(mutableListOf<String>()) }
+    val buffer = remember(enableLog) { PendingLogBuffer(MAX_LOG_LINES) }
 
-    val scrollChannel = remember { mutableStateOf<Channel<Boolean>?>(null) }
+    val scrollChannel = remember(enableLog) { Channel<Unit>(Channel.CONFLATED) }
     val lineId = remember { AtomicLong(0) }
-
+    var clearGeneration by remember { mutableStateOf(0L) }
     val logHighlighter = remember { LogHighlighter() }
     var autoScrollDown by remember { mutableStateOf(true) }
+    val interval = remember { AllSettings.logBufferFlushInterval.getValue().milliseconds }
 
-    val config = remember {
-        object {
-
-            val BUFFER_FLUSH_INTERVAL: Long = AllSettings.logBufferFlushInterval.getValue().toLong()
+    DisposableEffect(enableLog) {
+        if (enableLog) LoggerBridge.setListener { buffer.add(it) }
+        onDispose {
+            if (enableLog) LoggerBridge.setListener(null)
+            buffer.clear()
         }
     }
-
     LaunchedEffect(enableLog) {
-        if (enableLog) {
-            scrollChannel.value = Channel(capacity = 100)
-
-            LoggerBridge.setListener { log ->
-                synchronized(buffer) {
-                    buffer.add(log)
-                }
-            }
-
-            launch(Dispatchers.Default) {
-                val mutex = Mutex()
-                while (isActive) {
-                    try {
-                        ensureActive()
-                        delay(config.BUFFER_FLUSH_INTERVAL.milliseconds)
-                        val pending = mutableListOf<String>()
-
-                        mutex.withLock {
-                            synchronized(buffer) {
-                                if (buffer.isNotEmpty()) {
-                                    pending.addAll(buffer)
-                                    buffer.clear()
-                                }
-                            }
-                        }
-                        if (pending.isNotEmpty()) {
-                            val lines = pending.map { raw ->
-                                LogLine(lineId.incrementAndGet(), logHighlighter.highlight(raw))
-                            }
-                            withContext(Dispatchers.Main) {
-                                logList.addAll(lines)
-                                val overflow = logList.size - MAX_LOG_LINES
-                                if (overflow > 0) logList.subList(0, overflow).clear()
-                                if (autoScrollDown) {
-
-                                    scrollChannel.value?.trySend(false)
-                                }
-                            }
-                        }
-                    } catch (_: CancellationException) {
-                        break
-                    }
-                }
-            }
-
-            launch(Dispatchers.Main) {
-                scrollChannel.value?.consumeAsFlow()?.collect { animated ->
-                    runCatching {
-                        val targetIndex = logList.lastIndex
-                        if (targetIndex >= 0 && targetIndex < logList.size) {
-                            scrollState.scrollToItem(targetIndex)
-                        }
-                    }
-                }
-            }
-        } else {
-            scrollChannel.value = null
-            LoggerBridge.setListener(null)
+        if (!enableLog) {
             logList.clear()
-            buffer.clear()
+            return@LaunchedEffect
+        }
+        launch {
+            while (isActive) {
+                scrollChannel.receive()
+                val target = logList.lastIndex
+                if (target >= 0) scrollState.scrollToItem(target)
+            }
+        }
+        while (isActive) {
+            delay(interval)
+            val generation = clearGeneration
+            val pending = buffer.drain()
+            if (pending.isEmpty()) continue
+            val lines = withContext(Dispatchers.Default) {
+                pending.map { raw ->
+                    ensureActive()
+                    LogLine(lineId.incrementAndGet(), logHighlighter.highlight(raw))
+                }
+            }
+            if (generation != clearGeneration) continue
+            val overflow = logList.size + lines.size - MAX_LOG_LINES
+            if (overflow > 0) logList.subList(0, overflow).clear()
+            logList.addAll(lines)
+            if (autoScrollDown) scrollChannel.trySend(Unit)
         }
     }
 
@@ -208,10 +172,9 @@ fun LogBox(
 
                     LogBoxIconButton(
                         onClick = {
-                            synchronized(buffer) {
-                                logList.clear()
-                                buffer.clear()
-                            }
+                            clearGeneration++
+                            logList.clear()
+                            buffer.clear()
                         },
                         toggle = false
                     ) {
@@ -227,7 +190,7 @@ fun LogBox(
                             val value = !autoScrollDown
                             autoScrollDown = value
                             if (value) {
-                                scrollChannel.value?.trySend(true)
+                                scrollChannel.trySend(Unit)
                             }
                         },
                         toggle = autoScrollDown,
@@ -241,7 +204,7 @@ fun LogBox(
 
                     LogBoxIconButton(
                         onClick = {
-                            scrollChannel.value?.trySend(true)
+                            scrollChannel.trySend(Unit)
                         },
                         toggle = false
                     ) {

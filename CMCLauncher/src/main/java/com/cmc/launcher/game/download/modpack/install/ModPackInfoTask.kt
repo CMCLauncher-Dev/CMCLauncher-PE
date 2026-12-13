@@ -60,7 +60,6 @@ abstract class ModPackInfoTask(
                 ) { task ->
                     modpackInfo = readInfo(task, versionFolder, root)
                 }
-
                 addTask(
                     id = "ImportModpack.WaitUserForVersionName",
                     title = androidText(R.string.download_install_input_version_name),
@@ -75,20 +74,14 @@ abstract class ModPackInfoTask(
                     dispatcher = Dispatchers.IO,
                     title = androidText(R.string.download_modpack_download)
                 ) { task ->
-                    val downloadTask = ModDownloader(modpackInfo.files)
-                    downloadTask.startDownload(task)
+                    gameDownloadInfo = modpackInfo.downloadModsAndResolveLoader(task, targetVersionName)
                 }
 
                 addTask(
                     id = "ImportModpack.RetrieveLoader",
-                    title = androidText(R.string.download_modpack_get_loaders),
+                    title = androidText(R.string.minecraft_download_stat_download_task),
                     icon = R.drawable.ic_build_outlined
                 ) { _ ->
-
-                    gameDownloadInfo = modpackInfo.retrieveLoaderTask(
-                        targetVersionName = targetVersionName
-                    )
-
                     val gameInstaller = GameInstaller(
                         context = context,
                         info = gameDownloadInfo,

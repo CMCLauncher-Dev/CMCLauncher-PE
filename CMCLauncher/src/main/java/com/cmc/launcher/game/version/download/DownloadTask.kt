@@ -35,8 +35,9 @@ class DownloadTask(
     )
 
     internal suspend fun runFileDownloadedTask() {
+        val callback = fileDownloadedTask ?: return
         withContext(Dispatchers.IO) {
-            fileDownloadedTask?.invoke()
+            callback()
         }
     }
 

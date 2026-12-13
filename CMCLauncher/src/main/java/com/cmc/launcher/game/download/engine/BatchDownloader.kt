@@ -5,19 +5,14 @@ import com.cmc.launcher.game.download.engine.BatchDownloader.Companion.SYSTEMIC_
 import com.cmc.launcher.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.milliseconds
 
 class BatchDownloadException(summary: String, cause: Throwable? = null) : IOException(summary, cause)
@@ -35,13 +30,13 @@ class BatchDownloader(
 
     var onFailureFilter: ((DownloadRequest, Throwable) -> Boolean)? = null
 
-    private val files = Semaphore(maxConnections)
+    init {
+        require(maxConnections > 0)
+    }
 
     private val systemicFailureCount = AtomicInteger(0)
 
-    private val systemicAbortCause = AtomicReference<Throwable?>(null)
 
-    private val activeFileJobs = AtomicReference<List<Job>?>(null)
 
     var lastRunFailures: Map<String, Throwable> = emptyMap()
         private set
@@ -53,9 +48,9 @@ class BatchDownloader(
             return
         }
 
+        val reusedCount = stats.downloadedFiles
         requests.forEach { stats.registerFile(it.expectedSize) }
         systemicFailureCount.set(0)
-        systemicAbortCause.set(null)
 
         val failures = ConcurrentHashMap<String, Throwable>()
         coroutineScope {
@@ -67,32 +62,18 @@ class BatchDownloader(
             }
 
             try {
-                val fileJobs = requests.map { request ->
-                    launch(Dispatchers.IO) {
-
-                        files.withPermit {
-                            runOne(request, failures)
-                        }
-                    }
+                forEachFileIndex(requests.size, maxConnections) { index ->
+                    runOne(requests[index], failures, reusedCount)
                 }
-                activeFileJobs.set(fileJobs)
-                fileJobs.joinAll()
+            } catch (error: BatchDownloadException) {
+                lastRunFailures = failures.toMap()
+                throw error
             } finally {
-                activeFileJobs.set(null)
                 reporter.cancelAndJoin()
             }
         }
 
-        systemicAbortCause.get()?.let { cause ->
-            lastRunFailures = failures.toMap()
-            throw BatchDownloadException(
-                "Batch aborted after $SYSTEMIC_FAILURE_LIMIT consecutive permanent failures " +
-                        "with no successful download; the failure looks systemic rather than per-file",
-                cause
-            )
-        }
-
-        val finished = stats.downloadedFiles
+        val finished = stats.downloadedFiles - reusedCount
         if (finished != requests.size) {
             val failedCount = failures.size
             val outcome = if (failedCount == 0) "none" else "$failedCount failed"
@@ -119,7 +100,8 @@ class BatchDownloader(
 
     private suspend fun runOne(
         request: DownloadRequest,
-        failures: MutableMap<String, Throwable>
+        failures: MutableMap<String, Throwable>,
+        reusedCount: Int
     ) {
         var lastError: Throwable? = null
         repeat(retryRounds + 1) {
@@ -144,11 +126,13 @@ class BatchDownloader(
             }
             failures[request.targetFile.absolutePath] = error
 
-            if (stats.downloadedFiles == 0) {
+            if (stats.downloadedFiles == reusedCount) {
                 val count = systemicFailureCount.incrementAndGet()
-                if (count >= SYSTEMIC_FAILURE_LIMIT && systemicAbortCause.compareAndSet(null, error)) {
-                    Logger.warning(TAG, "Aborting batch: $count consecutive permanent failures with zero successful downloads", error)
-                    activeFileJobs.get()?.forEach { it.cancel() }
+                if (count == SYSTEMIC_FAILURE_LIMIT && stats.downloadedFiles == reusedCount) {
+                    throw BatchDownloadException(
+                        "Batch aborted after $count permanent failures with no successful download",
+                        error
+                    )
                 }
             }
         }

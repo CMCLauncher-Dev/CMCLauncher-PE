@@ -91,7 +91,11 @@ fun computeGameRenderSize(
             height = fixCustomSide(customHeight, screenSize.height)
         )
     } else {
-        val scale = percentage / 100f
+        val scale = when (rule) {
+            ResolutionRule.BALANCED -> cappedRenderScale(screenSize.width, screenSize.height, 900)
+            ResolutionRule.PERFORMANCE -> cappedRenderScale(screenSize.width, screenSize.height, 720)
+            else -> percentage / 100f
+        }
         IntSize(
             width = getDisplayFriendlyRes(screenSize.width, scale),
             height = getDisplayFriendlyRes(screenSize.height, scale)

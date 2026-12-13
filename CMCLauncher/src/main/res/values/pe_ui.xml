@@ -354,6 +354,8 @@
     <string name="pe_gv_renderer">Renderer</string>
     <string name="pe_gv_java">Java runtime</string>
     <string name="pe_gv_jvm">JVM arguments</string>
+    <string name="pe_resolution_balanced">Balanced (up to 900p)</string>
+    <string name="pe_resolution_performance">Performance (up to 720p)</string>
     <string name="pe_gv_ram">Memory (MB)</string>
     <string name="pe_gv_auto">Leave empty for automatic</string>
     <string name="pe_gv_api">Graphics API</string>
