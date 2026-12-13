@@ -1,134 +1,136 @@
 package com.cmc.launcher.game.version.mod.reader
 
-import com.moandjiezana.toml.Toml
-import com.google.gson.JsonObject
 import com.cmc.launcher.game.addons.modloader.ModLoader
 import com.cmc.launcher.game.version.mod.LocalMod
+import com.cmc.launcher.game.version.mod.ModArchive
 import com.cmc.launcher.game.version.mod.ModMetadataReader
 import com.cmc.launcher.game.version.mod.meta.ForgeNewModMetadata
 import com.cmc.launcher.utils.GSON
-import com.cmc.launcher.utils.file.UnpackZipException
-import com.cmc.launcher.utils.logging.Logger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import org.apache.commons.compress.archivers.zip.ZipFile
-import org.apache.commons.io.FileUtils
-import java.io.File
-import java.io.ByteArrayInputStream
+import com.google.gson.JsonObject
+import com.moandjiezana.toml.Toml
+import kotlinx.coroutines.CancellationException
 import java.io.IOException
+import java.io.InputStream
 import java.util.jar.Attributes
 import java.util.jar.Manifest
-import java.util.zip.ZipFile as JDKZipFile
 import java.util.zip.ZipInputStream
 
-private const val TAG = "ForgeNewMetadata"
-private const val JARJAR_METADATA = "META-INF/jarjar/metadata.json"
+private const val FORGE = "META-INF/mods.toml"
+private const val NEOFORGE = "META-INF/neoforge.mods.toml"
+private const val MANIFEST = "META-INF/MANIFEST.MF"
+private const val JARJAR = "META-INF/jarjar/metadata.json"
+private const val VERSION_TOKEN = "\${file.jarVersion}"
 
 object ForgeNewModMetadataReader : ModMetadataReader {
     private const val ACC_FORGE = 0x01
     private const val ACC_NEO_FORGED = 0x02
 
-    override suspend fun fromLocal(modFile: File): LocalMod = withContext(Dispatchers.IO) {
-        try {
-            JDKZipFile(modFile).use { zip ->
-
-                runCatching {
-                    readFromToml(
-                        zip = zip,
-                        tomlPath = "META-INF/mods.toml",
-                        loaderACC = ACC_FORGE or ACC_NEO_FORGED,
-                        defaultLoader = ModLoader.FORGE,
-                        modFile = modFile
-                    )
-                }.onSuccess { return@withContext it }
-
-                runCatching {
-                    readFromToml(
-                        zip = zip,
-                        tomlPath = "META-INF/neoforge.mods.toml",
-                        loaderACC = ACC_NEO_FORGED,
-                        defaultLoader = ModLoader.NEOFORGE,
-                        modFile = modFile
-                    )
-                }.onSuccess { return@withContext it }
-
-                runCatching {
-                    readFromNestedJar(zip, modFile)
-                }.onSuccess { return@withContext it }
-
-                throw UnpackZipException("File $modFile is not a Forge 1.13+ or NeoForge mod.")
+    override fun read(archive: ModArchive): LocalMod? {
+        readRoot(archive, FORGE)?.let { return it }
+        readRoot(archive, NEOFORGE)?.let { return it }
+        val index = archive.open(JARJAR)?.bufferedReader()?.use { it.readText() } ?: return null
+        for (path in nestedJarPaths(index)) {
+            try {
+                readNested(archive, path)?.let { return it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                continue
             }
-        } catch (e: Exception) {
-            if (e !is UnpackZipException) return@withContext readWithApacheZip(modFile)
-            else throw e
         }
+        return null
     }
 
-    private fun readFromToml(
-        zip: JDKZipFile,
-        tomlPath: String,
-        loaderACC: Int,
-        defaultLoader: ModLoader,
-        modFile: File
-    ): LocalMod {
-        val tomlEntry = zip.getEntry(tomlPath) ?: throw IOException("TOML file $tomlPath not found")
-        zip.getInputStream(tomlEntry).bufferedReader().use { reader ->
-            val tomlText = reader.readText()
-            val toml = Toml().read(tomlText)
-            val tomlMap = toml.toMap() as MutableMap<String, Any?>
-
-            fixAuthorsField(tomlMap)
-
-            val json = GSON.toJsonTree(tomlMap)
-            val metadata = GSON.fromJson(json, ForgeNewModMetadata::class.java)
-                ?: throw IOException("Failed to parse TOML metadata, file = $modFile")
-
-            if (metadata.mods.isEmpty()) {
-                throw IOException("Mod $modFile `$tomlPath` is malformed")
-            }
-
-            val mod = metadata.mods[0]
-            val jarVersion = readVersion(zip, modFile)
-            val resolvedVersion = mod.version.replace("\${file.jarVersion}", jarVersion ?: "")
-            val loaderType = analyzeLoader(toml, mod.modId, loaderACC, defaultLoader)
-            val icon = zip.tryGetIcon(mod.logoFile ?: metadata.logoFile)
-            return LocalMod(
-                modFile = modFile,
-                fileSize = FileUtils.sizeOf(modFile),
-                id = mod.modId,
-                loader = loaderType,
-                name = mod.displayName,
-                description = mod.description,
-                version = resolvedVersion,
-                authors = mod.authors ?: emptyList(),
-                icon = icon,
-                dependencies = parseDependencies(tomlText)
+    private fun readRoot(archive: ModArchive, path: String): LocalMod? {
+        return try {
+            val text = archive.open(path)?.bufferedReader()?.use { it.readText() } ?: return null
+            parseToml(archive, text, path == NEOFORGE, nested = false,
+                version = { archive.open(MANIFEST)?.use { versionOf(it) } },
+                icon = archive::icon
             )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 
-    private fun readFromNestedJar(zip: JDKZipFile, modFile: File): LocalMod {
-        val metadataEntry = zip.getEntry(JARJAR_METADATA)
-            ?: throw IOException("Jar-in-jar metadata not found")
-        val metadataText = zip.getInputStream(metadataEntry).bufferedReader().use { it.readText() }
-        for (path in nestedJarPaths(metadataText)) {
-            val entry = zip.getEntry(path) ?: continue
-            val bytes = zip.getInputStream(entry).use { it.readBytes() }
-            parseNestedJar(bytes, modFile)?.let { return it }
-        }
-        throw IOException("No nested Forge mod found")
+    private fun versionOf(input: InputStream): String? = try {
+        Manifest(input).mainAttributes.getValue(Attributes.Name.IMPLEMENTATION_VERSION)
+    } catch (_: IOException) {
+        null
     }
 
-    private fun readFromNestedJarApache(zip: ZipFile, modFile: File): LocalMod {
-        val metadataEntry = zip.getEntry(JARJAR_METADATA)
-            ?: throw IOException("Jar-in-jar metadata not found")
-        val metadataText = zip.getInputStream(metadataEntry).bufferedReader().use { it.readText() }
-        for (path in nestedJarPaths(metadataText)) {
-            val entry = zip.getEntry(path) ?: continue
-            val bytes = zip.getInputStream(entry).use { it.readBytes() }
-            parseNestedJar(bytes, modFile)?.let { return it }
+    private fun readNested(archive: ModArchive, path: String): LocalMod? {
+        var forge: String? = null
+        var neo: String? = null
+        var version: String? = null
+        val input = archive.open(path) ?: return null
+        ZipInputStream(input.buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                when (entry.name) {
+                    FORGE -> forge = zip.readBytes().toString(Charsets.UTF_8)
+                    NEOFORGE -> neo = zip.readBytes().toString(Charsets.UTF_8)
+                    MANIFEST -> version = versionOf(zip)
+                }
+            }
         }
-        throw IOException("No nested Forge mod found")
+        val text = neo ?: forge ?: return null
+        return parseToml(archive, text, neo != null, nested = true,
+            version = { version },
+            icon = { name -> readNestedIcon(archive, path, name) }
+        )
+    }
+
+    private fun readNestedIcon(archive: ModArchive, path: String, name: String?): ByteArray? {
+        if (!archive.includeIcons || name.isNullOrBlank()) return null
+        val input = archive.open(path) ?: return null
+        ZipInputStream(input.buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name == name) return zip.readBytes()
+            }
+        }
+        return null
+    }
+
+    private fun parseToml(
+        archive: ModArchive,
+        text: String,
+        neo: Boolean,
+        nested: Boolean,
+        version: () -> String?,
+        icon: (String?) -> ByteArray?
+    ): LocalMod? {
+        val toml = Toml().read(text)
+        val values = toml.toMap() as MutableMap<String, Any?>
+        fixAuthorsField(values)
+        val metadata = GSON.fromJson(GSON.toJsonTree(values), ForgeNewModMetadata::class.java)
+        val mod = metadata.mods.firstOrNull() ?: return null
+        val defaultLoader = if (neo) ModLoader.NEOFORGE else ModLoader.FORGE
+        val accepted = if (neo) ACC_NEO_FORGED else ACC_FORGE or ACC_NEO_FORGED
+        val loader = try {
+            analyzeLoader(toml, mod.modId, accepted, defaultLoader)
+        } catch (e: Exception) {
+            if (!nested || e is CancellationException) throw e
+            defaultLoader
+        }
+        val resolved = if (VERSION_TOKEN in mod.version) {
+            mod.version.replace(VERSION_TOKEN, version().orEmpty())
+        } else mod.version
+        return LocalMod(
+            modFile = archive.file,
+            fileSize = archive.file.length(),
+            id = mod.modId,
+            loader = loader,
+            name = mod.displayName,
+            description = mod.description,
+            version = resolved,
+            authors = mod.authors.orEmpty(),
+            icon = icon(mod.logoFile ?: metadata.logoFile),
+            dependencies = parseDependencies(text)
+        )
     }
 
     private fun nestedJarPaths(metadataText: String): List<String> {
@@ -143,169 +145,29 @@ object ForgeNewModMetadataReader : ModMetadataReader {
         }
     }
 
-    private fun parseNestedJar(bytes: ByteArray, modFile: File): LocalMod? {
-        val entries = linkedMapOf<String, ByteArray>()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { stream ->
-            while (true) {
-                val entry = stream.nextEntry ?: break
-                if (!entry.isDirectory) entries[entry.name] = stream.readBytes()
-            }
-        }
-        val neoForgeToml = entries["META-INF/neoforge.mods.toml"]
-        val forgeToml = entries["META-INF/mods.toml"]
-        val tomlText = (neoForgeToml ?: forgeToml)?.toString(Charsets.UTF_8) ?: return null
-        val loaderACC = if (neoForgeToml != null) ACC_NEO_FORGED else ACC_FORGE or ACC_NEO_FORGED
-        val defaultLoader = if (neoForgeToml != null) ModLoader.NEOFORGE else ModLoader.FORGE
-        val toml = Toml().read(tomlText)
-        val tomlMap = toml.toMap() as MutableMap<String, Any?>
-        fixAuthorsField(tomlMap)
-        val metadata = GSON.fromJson(GSON.toJsonTree(tomlMap), ForgeNewModMetadata::class.java)
-            ?: return null
-        if (metadata.mods.isEmpty()) return null
-        val mod = metadata.mods.first()
-        val jarVersion = entries["META-INF/MANIFEST.MF"]?.let { manifestVersion(it) }
-        val resolvedVersion = mod.version.replace("\${file.jarVersion}", jarVersion ?: "")
-        val iconName = mod.logoFile ?: metadata.logoFile
-        return LocalMod(
-            modFile = modFile,
-            fileSize = FileUtils.sizeOf(modFile),
-            id = mod.modId,
-            loader = runCatching {
-                analyzeLoader(toml, mod.modId, loaderACC, defaultLoader)
-            }.getOrDefault(defaultLoader),
-            name = mod.displayName,
-            description = mod.description,
-            version = resolvedVersion,
-            authors = mod.authors ?: emptyList(),
-            icon = iconName?.let { entries[it] },
-            dependencies = parseDependencies(tomlText)
-        )
-    }
-
-    private fun manifestVersion(bytes: ByteArray): String? = runCatching {
-        Manifest(ByteArrayInputStream(bytes)).mainAttributes
-            .getValue(Attributes.Name.IMPLEMENTATION_VERSION)
-    }.getOrNull()
+    private val dependencyBlock = Regex("""\[\[dependencies\.[^\]]+]]\s*([\s\S]*?)(?=\[\[|\z)""")
+    private val dependencyId = Regex("""modId\s*=\s*"([^"]+)"""")
+    private val mandatoryFlag = Regex("""mandatory\s*=\s*(true|false)""")
+    private val dependencyType = Regex("""type\s*=\s*"([^"]+)"""")
+    private val dependencySide = Regex("""side\s*=\s*"([^"]+)"""")
+    private val versionRange = Regex("""versionRange\s*=\s*"([^"]*)"""")
 
     private fun parseDependencies(tomlText: String): Map<String, String> {
-        val blocks = Regex("""\[\[dependencies\.[^\]]+]]\s*([\s\S]*?)(?=\[\[|\z)""").findAll(tomlText)
+        val blocks = dependencyBlock.findAll(tomlText)
         val result = linkedMapOf<String, String>()
         blocks.forEach { match ->
             val body = match.groupValues[1]
-            val id = Regex("""modId\s*=\s*"([^"]+)"""").find(body)?.groupValues?.get(1) ?: return@forEach
-            val mandatory = Regex("""mandatory\s*=\s*(true|false)""").find(body)?.groupValues?.get(1) != "false"
+            val id = dependencyId.find(body)?.groupValues?.get(1) ?: return@forEach
+            val mandatory = mandatoryFlag.find(body)?.groupValues?.get(1) != "false"
             if (!mandatory) return@forEach
-            val type = Regex("""type\s*=\s*"([^"]+)"""").find(body)?.groupValues?.get(1)
+            val type = dependencyType.find(body)?.groupValues?.get(1)
             if (type != null && !type.equals("required", ignoreCase = true)) return@forEach
-            val side = Regex("""side\s*=\s*"([^"]+)"""").find(body)?.groupValues?.get(1)
+            val side = dependencySide.find(body)?.groupValues?.get(1)
             if (side.equals("SERVER", ignoreCase = true)) return@forEach
-            val version = Regex("""versionRange\s*=\s*"([^"]*)"""").find(body)?.groupValues?.get(1).orEmpty()
+            val version = versionRange.find(body)?.groupValues?.get(1).orEmpty()
             result[id] = version
         }
         return result
-    }
-
-    private fun readVersion(zip: JDKZipFile, modFile: File): String? {
-        val manifestEntry = zip.getEntry("META-INF/MANIFEST.MF") ?: return null
-
-        return try {
-            zip.getInputStream(manifestEntry).use { stream ->
-                Manifest(stream).mainAttributes.getValue(Attributes.Name.IMPLEMENTATION_VERSION)
-            }
-        } catch (e: Exception) {
-            Logger.warning(TAG, "Failed to parse MANIFEST.MF in file $modFile", e)
-            null
-        }
-    }
-
-    private fun readWithApacheZip(modFile: File): LocalMod {
-        val zipFile = ZipFile.builder()
-            .setFile(modFile)
-            .get()
-
-        zipFile.use { zip ->
-            runCatching {
-                readFromTomlApache(
-                    zip,
-                    "META-INF/mods.toml",
-                    ACC_FORGE or ACC_NEO_FORGED,
-                    ModLoader.FORGE,
-                    modFile
-                )
-            }.onSuccess { return it }
-
-            runCatching {
-                readFromTomlApache(
-                    zip,
-                    "META-INF/neoforge.mods.toml",
-                    ACC_NEO_FORGED,
-                    ModLoader.NEOFORGE,
-                    modFile
-                )
-            }.onSuccess { return it }
-
-            runCatching {
-                readFromNestedJarApache(zip, modFile)
-            }.onSuccess { return it }
-
-            throw IOException("File $modFile is not a Forge 1.13+ or NeoForge mod.")
-        }
-    }
-
-    private fun readFromTomlApache(
-        zip: ZipFile,
-        tomlPath: String,
-        loaderACC: Int,
-        defaultLoader: ModLoader,
-        modFile: File
-    ): LocalMod {
-        val tomlEntry = zip.getEntry(tomlPath) ?: throw IOException("TOML file $tomlPath not found")
-        zip.getInputStream(tomlEntry).bufferedReader().use { reader ->
-            val tomlText = reader.readText()
-            val toml = Toml().read(tomlText)
-            val tomlMap = toml.toMap() as MutableMap<String, Any?>
-
-            fixAuthorsField(tomlMap)
-
-            val json = GSON.toJsonTree(tomlMap)
-            val metadata = GSON.fromJson(json, ForgeNewModMetadata::class.java)
-                ?: throw IOException("Failed to parse TOML metadata, file = $modFile")
-
-            if (metadata.mods.isEmpty()) {
-                throw IOException("Mod $modFile `$tomlPath` is malformed")
-            }
-
-            val mod = metadata.mods[0]
-            val jarVersion = readVersionApache(zip, modFile)
-            val resolvedVersion = mod.version.replace("\${file.jarVersion}", jarVersion ?: "")
-            val loaderType = analyzeLoader(toml, mod.modId, loaderACC, defaultLoader)
-            val icon = zip.tryGetIcon(mod.logoFile ?: metadata.logoFile)
-            return LocalMod(
-                modFile = modFile,
-                fileSize = FileUtils.sizeOf(modFile),
-                id = mod.modId,
-                loader = loaderType,
-                name = mod.displayName,
-                description = mod.description,
-                version = resolvedVersion,
-                authors = mod.authors ?: emptyList(),
-                icon = icon,
-                dependencies = parseDependencies(tomlText)
-            )
-        }
-    }
-
-    private fun readVersionApache(zip: ZipFile, modFile: File): String? {
-        val manifestEntry = zip.getEntry("META-INF/MANIFEST.MF") ?: return null
-
-        return try {
-            zip.getInputStream(manifestEntry).use { stream ->
-                Manifest(stream).mainAttributes.getValue(Attributes.Name.IMPLEMENTATION_VERSION)
-            }
-        } catch (e: Exception) {
-            Logger.warning(TAG, "Failed to parse MANIFEST.MF in file $modFile", e)
-            null
-        }
     }
 
     @Suppress("UNCHECKED_CAST")

@@ -42,8 +42,8 @@ object LaunchTiming {
         val process = runCatching {
             if (Process.myPid() == Process.myTid()) "main" else "pid-${Process.myPid()}"
         }.getOrDefault("unknown")
-        val line = "${timeFormat.format(Date())} [$process] $label=${elapsed}ms\n"
         synchronized(lock) {
+            val line = "${timeFormat.format(Date())} [$process] $label=${elapsed}ms\n"
             runCatching {
                 val dir = PathManager.DIR_LAUNCHER_LOGS
                 if (!dir.exists()) dir.mkdirs()

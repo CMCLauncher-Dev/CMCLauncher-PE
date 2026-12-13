@@ -7,13 +7,21 @@ import com.cmc.launcher.game.version.mod.reader.LiteModMetadataReader
 import com.cmc.launcher.game.version.mod.reader.OptiFineModReader
 import com.cmc.launcher.game.version.mod.reader.PackMcMetadataReader
 import com.cmc.launcher.game.version.mod.reader.QuiltModMetadataReader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 interface ModMetadataReader {
-    suspend fun fromLocal(modFile: File): LocalMod
+    fun read(archive: ModArchive): LocalMod?
+
+    suspend fun fromLocal(modFile: File): LocalMod = withContext(Dispatchers.IO) {
+        ModArchive.open(modFile, includeIcons = true).use { archive ->
+            read(archive) ?: throw java.io.IOException("No matching metadata in $modFile")
+        }
+    }
 }
 
-private val NORMAL_READERS = arrayOf(
+private val NORMAL_READERS = arrayOf<ModMetadataReader>(
     OptiFineModReader,
     ForgeOldModMetadataReader,
     ForgeNewModMetadataReader,

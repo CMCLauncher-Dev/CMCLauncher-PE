@@ -246,6 +246,7 @@ abstract class Launcher(
         ZLBridge.initializeGameExitHook()
         ZLBridge.chdir(chdir())
 
+        LaunchTiming.mark("jvm_spawn")
         val exitCode = VMLauncher.launchJVM(args.toTypedArray())
         LaunchTiming.mark("jvm_exit")
         LoggerBridge.append("Java Exit code: $exitCode")

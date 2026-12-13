@@ -15,6 +15,7 @@ import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.utils.logging.Logger
 import com.cmc.launcher.utils.platform.getMaxMemoryForSettings
 import com.cmc.launcher.utils.platform.getTotalMemory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -156,6 +157,7 @@ object LaunchPrecheck {
                 checkStorage(items)
                 checkMemory(context, version, items)
             }.onFailure {
+                if (it is CancellationException) throw it
                 Logger.warning(TAG, "Launch precheck failed", it)
             }
             items
@@ -297,8 +299,11 @@ object LaunchPrecheck {
         val modsDir = VersionFolders.MOD.getDir(version.getGameDir())
         if (!modsDir.isDirectory) return
         val mods: List<LocalMod> = runCatching {
-            AllModReader(modsDir).readAllLocals()
-        }.getOrElse { emptyList() }
+            AllModReader(modsDir).readAllLocals(includeIcons = false)
+        }.getOrElse { error ->
+            if (error is CancellationException) throw error
+            emptyList()
+        }
         if (mods.isEmpty()) return
         val issues = ModIssueChecker.check(mods)
         if (issues.isEmpty()) return

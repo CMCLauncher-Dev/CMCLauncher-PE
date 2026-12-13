@@ -123,8 +123,6 @@ class GameLaunchFlow(scope: CoroutineScope) {
         onComplete: () -> Unit,
         onError: (ErrorViewModel.ThrowableMessage) -> Unit,
     ) {
-        LaunchTiming.start()
-        GameLogTimingWatcher.reset()
         // 已有流程在运行：直接通知 UI 并返回
         // A flow is already running: notify the UI and return
         if (taskExecutor.isRunning()) {
@@ -134,6 +132,8 @@ class GameLaunchFlow(scope: CoroutineScope) {
         }
 
         val account = AccountsManager.currentAccountFlow.value ?: return
+        LaunchTiming.start()
+        GameLogTimingWatcher.reset()
         // 保证错误只上报一次，避免重复弹窗
         // Ensure the error is reported only once, avoiding duplicate dialogs
         var errorReported = false
@@ -192,7 +192,6 @@ class GameLaunchFlow(scope: CoroutineScope) {
      * 关键逻辑：
      * - 无网络且账号非本地账号时，强制切换为离线登录（offlineAccountLogin = true）；
      * - 账号校验任务仅在“有网络 + 未跳过刷新 + 需要校验”时添加；
-     * - Mod 检查任务会生成（可能打过补丁的）启动清单并写回 version.launchManifest；
      * - 若 Mod 检查产生了补丁清单，则额外下载补丁后的游戏库；
      * - 完整性校验任务可被版本设置跳过；
      * - 最后一个任务真正调用 runGame 启动游戏。
@@ -202,7 +201,6 @@ class GameLaunchFlow(scope: CoroutineScope) {
      * Key logic:
      * - When there is no network and the account is not a local account, force offline login (offlineAccountLogin = true);
      * - The account validation task is added only when "network available + refresh not skipped + validation needed";
-     * - The mod check task generates the (possibly patched) launch manifest and writes it back to version.launchManifest;
      * - If the mod check produced a patched manifest, additionally download the patched game libraries;
      * - The integrity check task can be skipped by version settings;
      * - The last task actually calls runGame to launch the game.
@@ -224,7 +222,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
         }
 
         return buildPhase {
-            var launchManifest: GameManifest? = null
+            var patchedManifest: GameManifest? = null
 
             // 账号校验/刷新任务（条件添加）
             // Account validation/refresh task (added conditionally)
@@ -256,7 +254,6 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 }
             }
 
-            LaunchTiming.mark("account_ready")
             // Mod 检查任务：生成启动清单，必要时下载补丁后的库
             // Mod check task: generate the launch manifest, and download patched libraries if needed
             addTask(
@@ -264,15 +261,9 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 title = androidText(R.string.launch_check_mods),
                 dispatcher = Dispatchers.IO
             ) { task ->
+                LaunchTiming.mark("account_ready")
                 LaunchTiming.mark("mods_begin")
-                val patchedManifest = checkMods(version)
-                val manifest = patchedManifest ?: VersionInfoParser(version)
-                    .setInheriting(skipIfNotExists = true)
-                    .build()
-                val manifestString = GSON.toJson(manifest)
-
-                launchManifest = manifest
-                version.launchManifest = manifestString
+                patchedManifest = checkMods(version)
                 LaunchTiming.mark("mods_ready")
 
                 // 若 Mod 检查产生了补丁清单（如 lwjgl3ify），下载补丁后的游戏库
@@ -280,11 +271,12 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 patchedManifest?.let {
                     val libDownloader = GameLibDownloader(
                         downloader = BaseMinecraftDownloader(version.getGameHome()),
-                        gameJson = manifestString
+                        gameJson = GSON.toJson(it)
                     )
                     libDownloader.schedule(task)
                     libDownloader.download(task)
                 }
+                LaunchTiming.mark("files_begin")
             }
 
             // 游戏文件完整性校验与修复（可被版本设置跳过）
@@ -302,14 +294,18 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 )
             }
 
-            LaunchTiming.mark("files_ready")
             // 最终任务：真正启动游戏
             // Final task: actually launch the game
             addTask(
                 icon = R.drawable.ic_rocket_launch_filled,
                 title = androidText(R.string.main_launch_game)
             ) { _ ->
-                LaunchTiming.mark("jvm_spawn")
+                LaunchTiming.mark("files_ready")
+                val manifest = patchedManifest ?: VersionInfoParser(version).setInheriting().build()
+                val resolved = if (patchedManifest != null || manifest.inheritsFrom != null) {
+                    VersionInfoParser(version).setManifest(manifest).setInheriting().build()
+                } else manifest
+                version.launchManifest = GSON.toJson(resolved)
                 // 选择游戏日志文件：优先使用游戏目录下的 CMCLauncher/latest_game.log，
                 // 不存在时回退到启动器全局日志目录
                 // Select the game log file: prefer CMCLauncher/latest_game.log under the game directory,
@@ -318,16 +314,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
                     .takeIf { it.isFile }
                     ?: File(PathManager.DIR_LAUNCHER_LOGS, "latest_game.log")
                 GameLogTimingWatcher.start(gameLog)
-                // 若之前生成过（补丁）清单，重新构建完整继承清单并写回
-                // If a (patched) manifest was generated earlier, rebuild the full inherited manifest and write it back
-                launchManifest?.let { manifest ->
-                    version.launchManifest = GSON.toJson(
-                        VersionInfoParser(version)
-                            .setManifest(manifest)
-                            .setInheriting()
-                            .build()
-                    )
-                }
+                LaunchTiming.mark("activity_launch")
                 runGame(context, version, account)
                 exitActivity()
             }
@@ -414,7 +401,7 @@ class GameLaunchFlow(scope: CoroutineScope) {
      */
     private suspend fun checkMods(version: Version): GameManifest? {
         val modsDir = VersionFolders.MOD.getDir(version.getGameDir())
-        val mods = AllModReader(modsDir).readAllLocals()
+        val mods = AllModReader(modsDir).readAllLocals(includeIcons = false)
         version.fpeEmulatorModDetected = detectFpeEmulatorMods(mods)
 
         if (mods.any { it.id == "touchcontroller" && it.file.isEnabled() }) {

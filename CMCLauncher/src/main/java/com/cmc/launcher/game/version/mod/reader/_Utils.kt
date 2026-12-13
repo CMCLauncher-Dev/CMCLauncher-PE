@@ -1,48 +1,8 @@
 package com.cmc.launcher.game.version.mod.reader
-
-import org.apache.commons.compress.archivers.zip.ZipFile
-import java.io.InputStream
+import com.cmc.launcher.game.version.mod.ModArchive
 import java.nio.charset.StandardCharsets
-import java.util.zip.ZipFile as JDKZipFile
 
-fun JDKZipFile.checkOptiFine(): Boolean {
-    return checkOptiFine { path ->
-        getEntry(path)
-    }
-}
-
-fun ZipFile.checkOptiFine(): Boolean {
-    return checkOptiFine { path ->
-        getEntry(path)
-    }
-}
-
-private fun checkOptiFine(
-    checkEntry: (String) -> Any?,
-): Boolean {
-    return checkEntry("optifine/Installer.class") != null &&
-
-           checkEntry("optifine/OptiFineTweaker.class") != null
-}
-
-fun JDKZipFile.tryGetOptiFineVersion(): String? {
-    return tryGetOptiFineVersion(
-        getEntry = { path -> getEntry(path) },
-        getInputStream = { entry -> getInputStream(entry) }
-    )
-}
-
-fun ZipFile.tryGetOptiFineVersion(): String? {
-    return tryGetOptiFineVersion(
-        getEntry = { path -> getEntry(path) },
-        getInputStream = { entry -> getInputStream(entry) }
-    )
-}
-
-private fun <T> tryGetOptiFineVersion(
-    getEntry: (String) -> T,
-    getInputStream: (T) -> InputStream,
-): String? {
+internal fun ModArchive.tryGetOptiFineVersion(): String? {
     val entryNames = listOf(
         "net/optifine/Config.class",
         "notch/net/optifine/Config.class",
@@ -50,10 +10,10 @@ private fun <T> tryGetOptiFineVersion(
         "VersionThread.class"
     )
 
-    val entry = entryNames.firstNotNullOfOrNull { getEntry(it) }
+    val entry = entryNames.firstNotNullOfOrNull { open(it) }
         ?: return null
 
-    val fullVersion = getInputStream(entry).use { inputStream ->
+    val fullVersion = entry.use { inputStream ->
         val bytes = inputStream.readBytes()
         val pattern = "OptiFine_".toByteArray(StandardCharsets.US_ASCII)
 
