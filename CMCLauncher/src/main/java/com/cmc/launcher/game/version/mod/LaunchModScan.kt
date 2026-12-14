@@ -12,7 +12,6 @@ import java.nio.file.attribute.FileTime
 class LaunchModScan {
     internal var reusedCount = 0
         private set
-
     internal var precheckMs = 0L
         private set
 
@@ -29,54 +28,106 @@ class LaunchModScan {
     }
 
     private var entries: Map<File, Entry> = emptyMap()
+    private var persistentDirectory: String? = null
+    private var persistentCache: ModScanCache? = null
+    private var persistentEntries: Map<String, ModScanCacheEntry> = emptyMap()
 
     internal suspend fun precheck(directory: File): List<LocalMod> = withContext(Dispatchers.IO) {
+        val normalizedDirectory = directory.absoluteFile
+        val diskEntries = loadPersistent(normalizedDirectory)
         val start = System.nanoTime()
         entries = emptyMap()
-        val files = directory.listFiles() ?: return@withContext emptyList()
-        val reader = AllModReader(directory)
+        reusedCount = 0
+        val files = normalizedDirectory.listFiles() ?: return@withContext emptyList()
+        val reader = AllModReader(normalizedDirectory)
         val results = arrayOfNulls<LocalMod>(files.size)
         val snapshots = arrayOfNulls<Entry>(files.size)
+        val cacheResults = arrayOfNulls<ModScanCacheEntry>(files.size)
+        val reused = BooleanArray(files.size)
         forEachFileIndex(files.size, READER_PARALLELISM) { index ->
             val file = files[index]
             val attrs = attributes(file)
             if (attrs?.isRegularFile ?: file.isFile) {
-                val mod = reader.readFile(file, includeIcons = false)
+                val diskEntry = diskEntries[file.absolutePath]
+                val mod = if (diskEntry != null && attrs != null && diskEntry.matches(file, attrs)) {
+                    reused[index] = true
+                    diskEntry.toLocalMod(file)
+                } else {
+                    reader.readFile(file, includeIcons = false)
+                }
                 results[index] = mod
-                if (!mod.notMod && attrs != null && mod.fileSize == attrs.size()) {
-                    val key = attrs.fileKey() ?: return@forEachFileIndex
-                    snapshots[index] = Entry(mod, key, attrs.size(), attrs.lastModifiedTime())
+                if (attrs != null) {
+                    cacheResults[index] = mod.toModScanCacheEntry(file, attrs)
+                    attrs.fileKey()?.let { key ->
+                        snapshots[index] = Entry(mod, key, attrs.size(), attrs.lastModifiedTime())
+                    }
                 }
             }
         }
-        entries = snapshots.filterNotNull().associateBy { it.mod.file }
+        entries = snapshots.filterNotNull().associateBy { it.mod.file.absoluteFile }
+        reusedCount = reused.count { it }
+        persist(normalizedDirectory, cacheResults)
         precheckMs = (System.nanoTime() - start) / 1_000_000L
         results.filterNotNull()
     }
 
     internal suspend fun consume(directory: File): List<LocalMod> = withContext(Dispatchers.IO) {
+        val normalizedDirectory = directory.absoluteFile
         val previous = entries
+        val diskEntries = loadPersistent(normalizedDirectory)
         reusedCount = 0
         entries = emptyMap()
-        val reader = AllModReader(directory)
-        if (previous.isEmpty()) return@withContext reader.readAllLocals(includeIcons = false)
-        val files = directory.listFiles() ?: return@withContext emptyList()
+        val files = normalizedDirectory.listFiles() ?: return@withContext emptyList()
+        val reader = AllModReader(normalizedDirectory)
         val results = arrayOfNulls<LocalMod>(files.size)
+        val cacheResults = arrayOfNulls<ModScanCacheEntry>(files.size)
+        val reused = BooleanArray(files.size)
         forEachFileIndex(files.size, READER_PARALLELISM) { index ->
             val file = files[index]
-            val cached = previous[file]
-            val attrs = if (cached != null) attributes(file) else null
+            val memoryEntry = previous[file.absoluteFile]
+            val diskEntry = diskEntries[file.absolutePath]
+            val attrs = attributes(file)
             if (attrs?.isRegularFile ?: file.isFile) {
-                results[index] = if (cached != null && attrs != null && cached.matches(file, attrs)) {
-                    cached.mod
-                } else {
-                    reader.readFile(file, includeIcons = false)
+                val mod = when {
+                    memoryEntry != null && attrs != null && memoryEntry.matches(file, attrs) -> {
+                        reused[index] = true
+                        memoryEntry.mod
+                    }
+                    diskEntry != null && attrs != null && diskEntry.matches(file, attrs) -> {
+                        reused[index] = true
+                        diskEntry.toLocalMod(file)
+                    }
+                    else -> reader.readFile(file, includeIcons = false)
+                }
+                results[index] = mod
+                if (attrs != null) {
+                    cacheResults[index] = mod.toModScanCacheEntry(file, attrs)
                 }
             }
         }
         val mods = results.filterNotNull()
-        reusedCount = mods.count { previous[it.file]?.mod === it }
+        reusedCount = reused.count { it }
+        persist(normalizedDirectory, cacheResults)
         mods
+    }
+
+    private fun loadPersistent(directory: File): Map<String, ModScanCacheEntry> {
+        val path = directory.absolutePath
+        if (persistentDirectory != path) {
+            persistentDirectory = path
+            persistentCache = ModScanCache(directory)
+            persistentEntries = persistentCache?.load().orEmpty()
+        }
+        return persistentEntries
+    }
+
+    private fun persist(directory: File, values: Array<ModScanCacheEntry?>) {
+        val updated = values.filterNotNull().associateBy { it.path }
+        if (updated != persistentEntries) {
+            persistentCache?.save(updated.values)
+        }
+        persistentEntries = updated
+        persistentDirectory = directory.absolutePath
     }
 
     private fun attributes(file: File): BasicFileAttributes? = try {
