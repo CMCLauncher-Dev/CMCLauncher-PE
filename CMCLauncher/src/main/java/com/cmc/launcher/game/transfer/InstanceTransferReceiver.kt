@@ -221,6 +221,8 @@ object InstanceTransferReceiver {
                 val destination = File(root, relative).canonicalFile
                 if (!destination.path.startsWith(root.path + File.separator)) return@forEach
                 if (!written.add(destination.path)) return@forEach
+                // 不允许覆盖已有的实例文件。
+                // Refuse to overwrite existing instance files.
                 if (destination.exists()) throw TransferException(TransferException.Reason.IO_ERROR)
                 destination.parentFile?.mkdirs()
                 zip.getInputStream(entry).use { source ->

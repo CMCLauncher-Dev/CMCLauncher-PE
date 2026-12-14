@@ -3,6 +3,7 @@ package com.cmc.launcher.ui.screens.content.settings
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -31,6 +32,7 @@ import com.cmc.launcher.game.update.UpdateDownloadState
 import com.cmc.launcher.game.update.UpdateDownloader
 import com.cmc.launcher.game.update.UpdateRelease
 import com.cmc.launcher.ui.components.DialogFrame
+import com.cmc.launcher.ui.components.SimpleAlertDialog
 import com.cmc.launcher.ui.components.StaticProgressIndicator
 import com.cmc.launcher.ui.theme.Space
 import com.cmc.launcher.utils.logging.Logger
@@ -229,4 +231,53 @@ private fun copyToDownloads(context: Context, source: File): String? {
     }.onFailure {
         Logger.warning(TAG, "Unable to copy the update to Downloads", it)
     }.getOrNull()
+}
+
+/**
+ * 统一的更新提示宿主：在 [updateRelease] 非空时弹出更新提示，
+ * 确认后接管下载中的更新（与手动检查共用同一个下载器状态）。
+ * 供设置页手动检查和启动时自动检查复用。
+ */
+@Composable
+internal fun UpdatePromptHost(
+    updateRelease: UpdateRelease?,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var updateDownload by remember { mutableStateOf<UpdateRelease?>(null) }
+    val downloadState by UpdateDownloader.state.collectAsState()
+    val shownRelease = updateDownload ?: (downloadState as? UpdateDownloadState.Running)?.release
+    shownRelease?.let { release ->
+        UpdateDownloadDialog(
+            release = release,
+            onDismiss = {
+                updateDownload = null
+                if (UpdateDownloader.state.value !is UpdateDownloadState.Running) {
+                    UpdateDownloader.clear()
+                }
+            }
+        )
+    }
+    updateRelease?.let { release ->
+        SimpleAlertDialog(
+            title = stringResource(R.string.pe_update_title),
+            text = stringResource(R.string.pe_update_found, release.version) +
+                    if (release.prerelease) "\n" + stringResource(R.string.pe_update_channel_beta) else "",
+            confirmText = stringResource(R.string.pe_update_open),
+            onConfirm = {
+                if (release.apkUrl == null) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                } else {
+                    updateDownload = release
+                }
+                onDismiss()
+            },
+            onDismiss = onDismiss
+        )
+    }
 }

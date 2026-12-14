@@ -1,3 +1,5 @@
+/.gradle/
+hs_err_pid*.log
 /CMCLauncher/libs/*.aar
 /CMCLauncher/libs/*.jar
 /CMCLauncher/src/main/jniLibs/**/*.so

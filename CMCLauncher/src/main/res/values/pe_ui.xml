@@ -177,6 +177,8 @@
     <string name="pe_settings_diagnostics_detail">Recent crash reports, device information and launcher logs</string>
     <string name="pe_diagnostics_export_failed">Unable to create the diagnostic bundle</string>
     <string name="pe_settings_update">Updates</string>
+    <string name="pe_update_auto_check">Check for updates automatically</string>
+    <string name="pe_update_auto_check_summary">Checks on launch when an active network connection is available</string>
     <string name="pe_update_channel_stable">Stable</string>
     <string name="pe_update_channel_beta">Beta</string>
     <string name="pe_update_check">Check for updates</string>

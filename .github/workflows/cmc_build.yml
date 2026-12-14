@@ -210,7 +210,7 @@ jobs:
           export AWS_CONFIG_FILE="$RUNNER_TEMP/cmcl-rains3-config"
           aws configure set default.s3.preferred_transfer_client classic
           aws configure set default.s3.multipart_threshold 8MB
-          aws configure set default.s3.multipart_chunksize 8MB
+          aws configure set default.s3.multipart_chunksize 100MB
           aws configure set default.s3.max_concurrent_requests 1
           aws configure set default.s3.max_bandwidth 1MB/s
           for apk in "${apks[@]}"; do
