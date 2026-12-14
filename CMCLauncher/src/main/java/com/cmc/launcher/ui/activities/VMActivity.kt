@@ -80,7 +80,6 @@ import com.cmc.launcher.bridge.LoggerBridge
 import com.cmc.launcher.bridge.ZLBridge
 import com.cmc.launcher.bridge.ZLBridgeStates
 import com.cmc.launcher.coroutine.DataBridge
-import com.cmc.launcher.game.account.Account
 import com.cmc.launcher.game.input.AWTCharSender
 import com.cmc.launcher.game.input.CharacterSenderStrategy
 import com.cmc.launcher.game.input.LWJGLCharSender
@@ -98,7 +97,6 @@ import com.cmc.launcher.game.multirt.RuntimesManager
 import com.cmc.launcher.game.plugin.PluginLoader
 import com.cmc.launcher.game.renderer.Renderers
 import com.cmc.launcher.game.sdl.SdlBridge
-import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.setting.enums.ResolutionRule
 import com.cmc.launcher.terracotta.TerracottaVPNService
@@ -1039,15 +1037,11 @@ private fun InputMagnifierContent(
     }
 }
 
-fun runGame(
-    context: Context,
-    version: Version,
-    account: Account,
-) {
+fun runGame(context: Context, config: LaunchConfig) {
     startGameService(context)
     val intent = Intent(context, VMActivity::class.java).apply {
         putExtra(INTENT_RUN_GAME, true)
-        putExtra(INTENT_GAME_CONFIG, LaunchConfig(version, account))
+        putExtra(INTENT_GAME_CONFIG, config)
     }
     context.startActivity(intent)
 }

@@ -31,13 +31,11 @@ import com.cmc.launcher.game.renderer.isSfpewEnabledFor
 import com.cmc.launcher.game.renderer.prepareRendererLaunchConfig
 import com.cmc.launcher.game.support.touch_controller.ControllerProxy
 import com.cmc.launcher.game.version.installed.Version
-import com.cmc.launcher.game.version.installed.VersionInfoParser
 import com.cmc.launcher.game.versioninfo.models.GameManifest
 import com.cmc.launcher.path.LibPath
 import com.cmc.launcher.path.PathManager
 import com.cmc.launcher.game.version.installed.GraphicsApi
 import com.cmc.launcher.setting.AllSettings
-import com.cmc.launcher.utils.GSON
 import com.cmc.launcher.utils.device.Architecture
 import com.cmc.launcher.utils.file.child
 import com.cmc.launcher.utils.file.ensureDirectorySilently
@@ -94,6 +92,9 @@ private const val SPLASH_KEY_ENABLED = "enabled"
 class LaunchConfig(
     val version: Version,
     val account: Account,
+    val manifestJson: String?,
+    val clientParent: String?,
+    val launchStartedAtMs: Long = LaunchTiming.startedAtMs,
 ): Parcelable
 
 /**
@@ -139,6 +140,9 @@ class GameLauncher(
     // 目标游戏版本
     // The target game version
     private val version = config.version
+    private val launchStartedAtMs = config.launchStartedAtMs
+    private val manifestJson = config.manifestJson
+    private val clientParent = config.clientParent
     // 实际使用的账号：若版本配置为离线登录，则强制转换为本地（离线）账号
     // The account actually used: if the version is configured for offline login, force-convert to a local (offline) account
     private val usingAccount = if (version.offlineAccountLogin) {
@@ -181,50 +185,29 @@ class GameLauncher(
      6. Initialize LWJGL components, then call [launchGame].
      */
     override suspend fun launch(screenSize: IntSize): Int {
-        LaunchTiming.startIfNeeded()
+        LaunchTiming.resume(launchStartedAtMs)
         LaunchTiming.mark("game_begin")
         if (!Renderers.isCurrentRendererValid()) {
             Renderers.setCurrentRenderer(version.getRenderer())
         }
-        val (manifest, rendererConfig) = coroutineScope {
-            // 在 IO 线程异步准备渲染器启动配置
-            // Prepare the renderer launch config asynchronously on the IO dispatcher
+        val (prepared, rendererConfig) = coroutineScope {
             val rendererJob = async(Dispatchers.IO) {
                 (Renderers.getCurrentRenderer() as? ConfigurableRenderer)?.let { renderer ->
                     prepareRendererLaunchConfig(renderer, version)
                 }
             }
-            // 读取版本清单 JSON 文件
-            // Read the version manifest JSON file
             val manifest = withContext(Dispatchers.IO) {
-                GSON.fromJson(
-                    File(version.getVersionPath(), "${version.getVersionName()}.json").readText(),
-                    GameManifest::class.java
-                )
+                LaunchManifest.restore(manifestJson, clientParent) {
+                    LaunchTiming.mark("manifest_fallback")
+                    LaunchManifest.prepare(version)
+                }
             }
             manifest to rendererJob.await()
         }
         configuredRenderer = rendererConfig
+        gameManifest = prepared.manifest
+        val clientJar = version.getInheritedClientJar(prepared.clientParent) ?: version.getClientJar()
         LaunchTiming.mark("prepared")
-        // 客户端 jar：优先使用继承链上的 jar，否则使用本版本的 jar
-        // Client jar: prefer the one from the inheritance chain, otherwise use this version's jar
-        val clientJar = manifest.inheritsFrom?.let { inheritsFrom ->
-
-            version.getInheritedClientJar(inheritsFrom)
-        } ?: version.getClientJar()
-
-        // 优先使用版本自带的启动清单（launchManifest），否则基于当前清单构建（含继承）
-        // Prefer the version's carried launch manifest; otherwise build one from the current manifest (with inheritance)
-        gameManifest = version.launchManifest?.let { json ->
-            runCatching {
-                GSON.fromJson(json, GameManifest::class.java)
-            }.onFailure {
-                Logger.warning(TAG, "Failed to parse the carried launch manifest", it)
-            }.getOrNull()
-        } ?: VersionInfoParser(version)
-            .setManifest(manifest)
-            .setInheriting()
-            .build()
 
         // 若依赖 JNA，定位本地 JNA 原生库目录
         // If JNA is a dependency, locate the local JNA native library directory

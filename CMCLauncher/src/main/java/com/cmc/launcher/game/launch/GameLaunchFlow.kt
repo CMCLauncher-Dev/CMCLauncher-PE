@@ -18,14 +18,11 @@ import com.cmc.launcher.game.account.refreshMicrosoft
 import com.cmc.launcher.game.download.game.GameLibDownloader
 import com.cmc.launcher.game.renderer.detectFpeEmulatorMods
 import com.cmc.launcher.game.support.lwjgl3ify.patchLwjgl3ifyIfNeeded
-import com.cmc.launcher.path.PathManager
-import java.io.File
 import com.cmc.launcher.game.version.download.BaseMinecraftDownloader
 import com.cmc.launcher.game.version.download.DownloadMode
 import com.cmc.launcher.game.version.download.MinecraftDownloader
 import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.installed.VersionFolders
-import com.cmc.launcher.game.version.installed.VersionInfoParser
 import com.cmc.launcher.game.version.mod.AllModReader
 import com.cmc.launcher.game.version.mod.isEnabled
 import com.cmc.launcher.game.versioninfo.models.GameManifest
@@ -133,7 +130,6 @@ class GameLaunchFlow(scope: CoroutineScope) {
 
         val account = AccountsManager.currentAccountFlow.value ?: return
         LaunchTiming.start()
-        GameLogTimingWatcher.reset()
         // 保证错误只上报一次，避免重复弹窗
         // Ensure the error is reported only once, avoiding duplicate dialogs
         var errorReported = false
@@ -301,21 +297,15 @@ class GameLaunchFlow(scope: CoroutineScope) {
                 title = androidText(R.string.main_launch_game)
             ) { _ ->
                 LaunchTiming.mark("files_ready")
-                val manifest = patchedManifest ?: VersionInfoParser(version).setInheriting().build()
-                val resolved = if (patchedManifest != null || manifest.inheritsFrom != null) {
-                    VersionInfoParser(version).setManifest(manifest).setInheriting().build()
-                } else manifest
-                version.launchManifest = GSON.toJson(resolved)
-                // 选择游戏日志文件：优先使用游戏目录下的 CMCLauncher/latest_game.log，
-                // 不存在时回退到启动器全局日志目录
-                // Select the game log file: prefer CMCLauncher/latest_game.log under the game directory,
-                // falling back to the launcher's global log directory if it does not exist
-                val gameLog = File(File(version.getGameDir(), "CMCLauncher"), "latest_game.log")
-                    .takeIf { it.isFile }
-                    ?: File(PathManager.DIR_LAUNCHER_LOGS, "latest_game.log")
-                GameLogTimingWatcher.start(gameLog)
+                val prepared = LaunchManifest.prepare(version, patchedManifest)
+                val config = LaunchConfig(
+                    version = version,
+                    account = account,
+                    manifestJson = prepared.encode(),
+                    clientParent = prepared.clientParent
+                )
                 LaunchTiming.mark("activity_launch")
-                runGame(context, version, account)
+                runGame(context, config)
                 exitActivity()
             }
         }

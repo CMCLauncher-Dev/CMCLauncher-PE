@@ -16,6 +16,7 @@ import com.cmc.launcher.game.input.EfficientAndroidLWJGLKeycode
 import com.cmc.launcher.game.input.LWJGLCharSender
 import com.cmc.launcher.game.launch.GameLauncher
 import com.cmc.launcher.game.launch.LaunchConfig
+import com.cmc.launcher.game.launch.LaunchTiming
 import com.cmc.launcher.game.launch.MCOptions
 import com.cmc.launcher.game.launch.loadLanguage
 import com.cmc.launcher.game.sdl.SdlBridge
@@ -122,6 +123,7 @@ class GameHandler(
     override fun onGraphicOutput() {
         if (!isGameRendering) {
             isGameRendering = true
+            LaunchTiming.mark("first_graphics_callback")
             showGameInfo = false
 
             if (logState == LogState.SHOW_BEFORE_LOADING) {

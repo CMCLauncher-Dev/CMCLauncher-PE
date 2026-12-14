@@ -42,8 +42,6 @@ class Version(
     private val isValid: Boolean,
     val versionType: VersionType,
 
-    var launchManifest: String? = null,
-
     var offlineAccountLogin: Boolean = false,
 
     var quickPlaySingle: QuickPlay? = null,

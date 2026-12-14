@@ -23,11 +23,13 @@ class VersionInfoParser(private val version: Version) {
         return this
     }
 
+    internal fun readSource(): GameManifest {
+        val source = File(version.getVersionPath(), "${version.getVersionName()}.json")
+        return source.bufferedReader().use { GSON.fromJson(it, GameManifest::class.java) }
+    }
+
     fun build(): GameManifest {
-        val manifest = gameManifest ?: GSON.fromJson(
-            File(version.getVersionPath(), "${version.getVersionName()}.json").readText(),
-            GameManifest::class.java
-        )
+        val manifest = gameManifest ?: readSource()
 
         val inheritsManifest = if (inherit == true && manifest.inheritsFrom != null) {
             val inherits = manifest.inheritsFrom

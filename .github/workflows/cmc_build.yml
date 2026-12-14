@@ -93,6 +93,11 @@ jobs:
             ./gradlew :CardGrid:testDebugUnitTest :CMCLauncher:testFullDebugUnitTest \
               :CMCLauncher:assembleFullRelease :CMCLauncher:assembleLiteRelease \
               "${ARGS[@]}" --stacktrace --no-daemon
+          elif [ "${{ matrix.arch }}" = "universal" ]; then
+            ARGS+=("-Dorg.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8")
+            ARGS+=(--max-workers=2 --stacktrace --no-daemon)
+            ./gradlew :CMCLauncher:assembleFullRelease "${ARGS[@]}"
+            ./gradlew :CMCLauncher:assembleLiteRelease "${ARGS[@]}"
           else
             ./gradlew :CMCLauncher:assembleFullRelease :CMCLauncher:assembleLiteRelease \
               "${ARGS[@]}" --stacktrace --no-daemon

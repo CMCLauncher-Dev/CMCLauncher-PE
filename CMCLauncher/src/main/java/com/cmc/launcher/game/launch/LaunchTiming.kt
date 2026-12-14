@@ -1,54 +1,70 @@
 package com.cmc.launcher.game.launch
 
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import com.cmc.launcher.path.PathManager
 import com.cmc.launcher.utils.logging.Logger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-object LaunchTiming {
+internal class LaunchClock(private val now: () -> Long) {
+    @Volatile
+    var startedAtMs = 0L
+        private set
 
+    fun begin(originMs: Long = 0L) {
+        val current = now()
+        startedAtMs = if (originMs in 1L..current) originMs else current
+    }
+
+    fun sample(): Sample? {
+        val origin = startedAtMs
+        if (origin == 0L) return null
+        return Sample(origin, (now() - origin).coerceAtLeast(0L))
+    }
+
+    data class Sample(val originMs: Long, val elapsedMs: Long)
+}
+
+object LaunchTiming {
     private const val TAG = "LaunchTiming"
     private const val FILE_NAME = "launch_timing.log"
+    private val clock = LaunchClock(SystemClock::elapsedRealtime)
+    private val writer = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+    private val timeFormat by lazy { SimpleDateFormat("HH:mm:ss.SSS", Locale.US) }
 
-    @Volatile
-    private var startedAt = 0L
-
-    private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
-    private val lock = Any()
+    internal val startedAtMs: Long get() = clock.startedAtMs
 
     fun start() {
-        startedAt = System.nanoTime()
+        clock.begin()
         mark("begin")
     }
 
-    fun startIfNeeded() {
-        if (startedAt == 0L) start()
+    fun resume(originMs: Long) {
+        clock.begin(originMs)
     }
 
     fun mark(label: String) {
-        val start = startedAt
-        if (start == 0L) return
-        val elapsed = (System.nanoTime() - start) / 1_000_000L
-        Log.i(TAG, "$label=${elapsed}ms")
-        Logger.info(TAG, "$label=${elapsed}ms")
-        appendToFile(label, elapsed)
-    }
-
-    private fun appendToFile(label: String, elapsed: Long) {
-        val process = runCatching {
-            if (Process.myPid() == Process.myTid()) "main" else "pid-${Process.myPid()}"
-        }.getOrDefault("unknown")
-        synchronized(lock) {
-            val line = "${timeFormat.format(Date())} [$process] $label=${elapsed}ms\n"
+        val sample = clock.sample() ?: return
+        val timestamp = System.currentTimeMillis()
+        val message = "$label=${sample.elapsedMs}ms launch=${sample.originMs}"
+        Log.i(TAG, message)
+        writer.launch {
             runCatching {
                 val dir = PathManager.DIR_LAUNCHER_LOGS
                 if (!dir.exists()) dir.mkdirs()
+                val time = timeFormat.format(Date(timestamp))
+                val line = "$time [pid-${Process.myPid()}] $message\n"
                 File(dir, FILE_NAME).appendText(line)
-            }
+            }.onFailure { Log.w(TAG, "Unable to append launch timing", it) }
+            Logger.info(TAG, message)
         }
     }
 }
