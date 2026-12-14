@@ -39,6 +39,11 @@ object ModIssueChecker {
         "quilt_base"
     )
 
+    private class MissingGroup(val index: Int) {
+        val names = linkedSetOf<String>()
+        val versions = linkedSetOf<String>()
+    }
+
     fun check(mods: List<LocalMod>): List<ModIssue> {
         val enabled = mods.filter { !it.notMod && it.id.isNotBlank() && it.file.isEnabled() }
         val byId = enabled.groupBy { it.id }
@@ -70,35 +75,24 @@ object ModIssueChecker {
             }
         }
 
-        enabled.forEach { mod ->
-            mod.dependencies.forEach { (dependency, version) ->
-                if (dependency in platformIds) return@forEach
-                if (mod.unlessDependencies[dependency]?.let { byId.containsKey(it) } == true) return@forEach
+        val missing = HashMap<String, MissingGroup>()
+        for (mod in enabled) {
+            for ((dependency, version) in mod.dependencies) {
+                if (dependency in platformIds) continue
+                if (mod.unlessDependencies[dependency]?.let { byId.containsKey(it) } == true) continue
                 val installed = byId[dependency]?.firstOrNull()
                 if (installed == null) {
-                    val existing = issues.firstOrNull {
-                        it.type == ModIssueType.MISSING_DEPENDENCY && it.detail == dependency
-                    }
-                    if (existing != null) {
-                        val merged = (existing.modName.split(", ").map { it.trim() } + mod.name)
-                            .distinct()
-                            .joinToString(", ")
-                        issues[issues.indexOf(existing)] = existing.copy(
-                            modName = merged,
-                            versions = listOf(existing.versions, version)
-                                .filter { it.isNotBlank() }
-                                .distinct()
-                                .joinToString(" | ")
-                        )
-                    } else {
+                    val group = missing.getOrPut(dependency) {
                         issues += ModIssue(
                             type = ModIssueType.MISSING_DEPENDENCY,
                             modName = mod.name,
                             detail = dependency,
-                            versions = version,
                             filePath = mod.file.absolutePath
                         )
+                        MissingGroup(issues.lastIndex)
                     }
+                    group.names.add(mod.name)
+                    if (version.isNotBlank()) group.versions.add(version)
                 } else if (version.isNotBlank() && !ModVersionRange.matches(installed.version, version)) {
                     issues += ModIssue(
                         type = ModIssueType.VERSION_MISMATCH,
@@ -111,6 +105,13 @@ object ModIssueChecker {
             }
         }
 
+        for (group in missing.values) {
+            val issue = issues[group.index]
+            issues[group.index] = issue.copy(
+                modName = group.names.joinToString(", "),
+                versions = group.versions.joinToString(" | ")
+            )
+        }
         return issues
     }
 }

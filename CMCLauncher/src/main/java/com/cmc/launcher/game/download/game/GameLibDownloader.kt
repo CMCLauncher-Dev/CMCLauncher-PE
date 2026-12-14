@@ -4,7 +4,6 @@ import com.cmc.launcher.R
 import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.coroutine.Task
 import com.cmc.launcher.game.version.download.BaseMinecraftDownloader
-import com.cmc.launcher.game.version.download.DEFAULT_DOWNLOAD_THREADS
 import com.cmc.launcher.game.version.download.DownloadTask
 import com.cmc.launcher.game.version.download.parseTo
 import com.cmc.launcher.game.version.download.runBatchDownloads
@@ -12,16 +11,13 @@ import com.cmc.launcher.game.versioninfo.models.GameManifest
 import com.cmc.launcher.ui.androidText
 import com.cmc.launcher.utils.file.formatFileSize
 import java.io.File
-import java.util.concurrent.ConcurrentLinkedQueue
 
 class GameLibDownloader(
     private val downloader: BaseMinecraftDownloader,
     private val gameJson: String,
     private val maxDownloadThreads: Int = AllSettings.downloadConnections.state
 ) {
-    private val allDownloadTasks = ConcurrentLinkedQueue<DownloadTask>()
-
-    private var isDownloadStarted: Boolean = false
+    private val downloads = LibraryDownloadPlan()
 
     suspend fun schedule(
         task: Task,
@@ -41,8 +37,7 @@ class GameLibDownloader(
     }
 
     suspend fun download(task: Task) {
-        isDownloadStarted = true
-        val tasks = allDownloadTasks.toList()
+        val tasks = downloads.start()
         if (tasks.isNotEmpty()) {
             task.runBatchDownloads(
                 tasks = tasks,
@@ -64,11 +59,28 @@ class GameLibDownloader(
     }
 
     fun scheduleDownload(urls: List<String>, sha1: String?, targetFile: File, size: Long, isDownloadable: Boolean = true) {
-        if (isDownloadStarted) throw IllegalStateException("The download has already started; adding more download tasks is no longer meaningful.")
+        downloads.add(urls, sha1, targetFile, size, isDownloadable)
+    }
 
-        if (allDownloadTasks.any { it.targetFile.absolutePath == targetFile.absolutePath }) return
+    fun removeDownload(predicate: (DownloadTask) -> Boolean) {
+        downloads.remove(predicate)
+    }
+}
 
-        allDownloadTasks.add(
+internal class LibraryDownloadPlan {
+    private val pending = LinkedHashMap<String, DownloadTask>()
+    private var started: List<DownloadTask>? = null
+
+    @Synchronized
+    fun add(
+        urls: List<String>,
+        sha1: String?,
+        targetFile: File,
+        size: Long,
+        isDownloadable: Boolean = true
+    ) {
+        check(started == null) { "The download has already started; adding more download tasks is no longer meaningful." }
+        pending.getOrPut(targetFile.absolutePath) {
             DownloadTask(
                 urls = urls,
                 verifyIntegrity = true,
@@ -77,11 +89,21 @@ class GameLibDownloader(
                 size = size,
                 isDownloadable = isDownloadable
             )
-        )
+        }
     }
 
-    fun removeDownload(predicate: (DownloadTask) -> Boolean) {
-        if (isDownloadStarted) throw IllegalStateException("The download has already started; removing download tasks is no longer meaningful.")
-        allDownloadTasks.removeIf(predicate)
+    @Synchronized
+    fun remove(predicate: (DownloadTask) -> Boolean) {
+        check(started == null) { "The download has already started; removing download tasks is no longer meaningful." }
+        pending.values.removeAll(predicate)
+    }
+
+    @Synchronized
+    fun start(): List<DownloadTask> {
+        started?.let { return it }
+        val snapshot = pending.values.toList()
+        started = snapshot
+        pending.clear()
+        return snapshot
     }
 }
