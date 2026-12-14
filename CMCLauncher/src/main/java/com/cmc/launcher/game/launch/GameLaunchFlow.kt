@@ -23,7 +23,7 @@ import com.cmc.launcher.game.version.download.DownloadMode
 import com.cmc.launcher.game.version.download.MinecraftDownloader
 import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.installed.VersionFolders
-import com.cmc.launcher.game.version.mod.AllModReader
+import com.cmc.launcher.game.version.mod.LaunchModScan
 import com.cmc.launcher.game.version.mod.isEnabled
 import com.cmc.launcher.game.versioninfo.models.GameManifest
 import com.cmc.launcher.ui.activities.runGame
@@ -82,7 +82,7 @@ private class LaunchCheckFailed(
  *
  * The task list is exposed as a [StateFlow] via [TaskFlowExecutor] for the UI to display progress.
  */
-class GameLaunchFlow(scope: CoroutineScope) {
+class GameLaunchFlow(scope: CoroutineScope, private val modScan: LaunchModScan = LaunchModScan()) {
     private val taskExecutor = TaskFlowExecutor(scope)
     // 任务列表的响应式流，UI 可收集以渲染进度
     // Reactive flow of the task list; the UI can collect it to render progress
@@ -391,14 +391,14 @@ class GameLaunchFlow(scope: CoroutineScope) {
      */
     private suspend fun checkMods(version: Version): GameManifest? {
         val modsDir = VersionFolders.MOD.getDir(version.getGameDir())
-        val mods = AllModReader(modsDir).readAllLocals(includeIcons = false)
+        val mods = modScan.consume(modsDir)
+        LaunchTiming.mark(
+            "mods_scanned",
+            " files=${mods.size} reused=${modScan.reusedCount} precheck_mods_ms=${modScan.precheckMs}"
+        )
         version.fpeEmulatorModDetected = detectFpeEmulatorMods(mods)
 
-        if (mods.any { it.id == "touchcontroller" && it.file.isEnabled() }) {
-            version.enableTouchProxy = true
-        }
-
-        val patched = patchLwjgl3ifyIfNeeded(version, mods)
-        return patched
+        version.enableTouchProxy = mods.any { it.id == "touchcontroller" && it.file.isEnabled() }
+        return patchLwjgl3ifyIfNeeded(version, mods)
     }
 }

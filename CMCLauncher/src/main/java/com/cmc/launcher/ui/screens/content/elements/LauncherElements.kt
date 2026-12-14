@@ -61,6 +61,7 @@ import com.cmc.launcher.game.renderer.RendererInterface
 import com.cmc.launcher.game.renderer.Renderers
 import com.cmc.launcher.game.renderer.isSfpewConfiguredFor
 import com.cmc.launcher.game.version.installed.Version
+import com.cmc.launcher.game.version.mod.LaunchModScan
 import com.cmc.launcher.game.version.installed.hasVulkanBackend
 import com.cmc.launcher.game.version.installed.utils.isBiggerVer
 import com.cmc.launcher.game.version.installed.utils.isLowerVer
@@ -155,13 +156,15 @@ sealed interface LaunchGameOperation {
         val version: Version,
         val quickPlay: QuickPlay?,
         val skipAccountRefresh: Boolean = false,
-        val items: List<com.cmc.launcher.game.launch.PrecheckItem>
+        val items: List<com.cmc.launcher.game.launch.PrecheckItem>,
+        val modScan: LaunchModScan
     ) : LaunchGameOperation
 
     data class RealLaunch(
         val version: Version,
         val quickPlay: QuickPlay?,
-        val skipAccountRefresh: Boolean = false
+        val skipAccountRefresh: Boolean = false,
+        val modScan: LaunchModScan = LaunchModScan()
     ) : LaunchGameOperation
 }
 
@@ -446,7 +449,8 @@ fun LaunchGameOperation(
                         LaunchGameOperation.RealLaunch(
                             operation.version,
                             operation.quickPlay,
-                            operation.skipAccountRefresh
+                            operation.skipAccountRefresh,
+                            operation.modScan
                         )
                     )
                 }
@@ -466,7 +470,8 @@ fun LaunchGameOperation(
                     exitActivity = exitActivity,
                     submitError = submitError,
                     quickPlay = quickPlay,
-                    skipAccountRefresh = operation.skipAccountRefresh
+                    skipAccountRefresh = operation.skipAccountRefresh,
+                    modScan = operation.modScan
                 )
                 launchGameViewModel.updateOperation(LaunchGameOperation.None)
             }

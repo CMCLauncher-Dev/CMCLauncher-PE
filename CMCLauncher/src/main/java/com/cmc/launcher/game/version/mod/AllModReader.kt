@@ -32,7 +32,7 @@ class AllModReader(val modsDir: File) {
         results.filterNotNull()
     }
 
-    private fun readFile(file: File, includeIcons: Boolean): LocalMod {
+    internal fun readFile(file: File, includeIcons: Boolean): LocalMod {
         val extension = enabledMod(file).extension.lowercase(Locale.ROOT)
         val readers = MOD_READERS[extension] ?: return createNotMod(file)
         try {

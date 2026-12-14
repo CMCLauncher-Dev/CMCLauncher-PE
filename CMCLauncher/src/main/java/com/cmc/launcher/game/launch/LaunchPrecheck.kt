@@ -7,7 +7,7 @@ import androidx.annotation.Keep
 import com.cmc.launcher.R
 import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.installed.VersionFolders
-import com.cmc.launcher.game.version.mod.AllModReader
+import com.cmc.launcher.game.version.mod.LaunchModScan
 import com.cmc.launcher.game.version.mod.LocalMod
 import com.cmc.launcher.game.version.mod.ModIssueChecker
 import com.cmc.launcher.game.version.mod.ModIssueType
@@ -146,14 +146,14 @@ object LaunchPrecheck {
      * Runs all prechecks and returns the list of issue items (empty list when
      * there are no issues).
      */
-    suspend fun check(context: Context, version: Version): List<PrecheckItem> =
+    suspend fun check(context: Context, version: Version, modScan: LaunchModScan): List<PrecheckItem> =
         withContext(Dispatchers.IO) {
             val items = mutableListOf<PrecheckItem>()
             runCatching {
                 checkClientJar(version, items)
                 checkLibrariesAndAssets(version, items)
                 checkJavaVersion(version, items)
-                checkMods(version, items)
+                checkMods(version, items, modScan)
                 checkStorage(items)
                 checkMemory(context, version, items)
             }.onFailure {
@@ -295,11 +295,11 @@ object LaunchPrecheck {
      * - Other issues (missing dependency, duplicate ID, version mismatch) are
      *   aggregated into a [PrecheckKind.MOD_ISSUES] warning (up to 5 shown).
      */
-    private suspend fun checkMods(version: Version, items: MutableList<PrecheckItem>) {
+    private suspend fun checkMods(version: Version, items: MutableList<PrecheckItem>, modScan: LaunchModScan) {
         val modsDir = VersionFolders.MOD.getDir(version.getGameDir())
         if (!modsDir.isDirectory) return
         val mods: List<LocalMod> = runCatching {
-            AllModReader(modsDir).readAllLocals(includeIcons = false)
+            modScan.precheck(modsDir)
         }.getOrElse { error ->
             if (error is CancellationException) throw error
             emptyList()

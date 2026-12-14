@@ -51,10 +51,10 @@ object LaunchTiming {
         clock.begin(originMs)
     }
 
-    fun mark(label: String) {
+    fun mark(label: String, details: String = "") {
         val sample = clock.sample() ?: return
         val timestamp = System.currentTimeMillis()
-        val message = "$label=${sample.elapsedMs}ms launch=${sample.originMs}"
+        val message = "$label=${sample.elapsedMs}ms launch=${sample.originMs}$details"
         Log.i(TAG, message)
         writer.launch {
             runCatching {

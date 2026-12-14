@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.cmc.launcher.game.launch.GameLaunchFlow
 import com.cmc.launcher.game.launch.LaunchPrecheck
 import com.cmc.launcher.game.version.installed.Version
+import com.cmc.launcher.game.version.mod.LaunchModScan
 import com.cmc.launcher.game.version.installed.VersionsManager
 import com.cmc.launcher.ui.screens.content.elements.LaunchGameOperation
 import com.cmc.launcher.ui.screens.content.elements.QuickPlay
@@ -31,16 +32,14 @@ class LaunchGameViewModel : ViewModel() {
         skipAccountRefresh: Boolean
     ) {
         viewModelScope.launch {
-            val items = LaunchPrecheck.check(activity.applicationContext, version)
-            if (items.isEmpty()) {
-                updateOperation(
-                    LaunchGameOperation.RealLaunch(version, quickPlay, skipAccountRefresh)
-                )
+            val modScan = LaunchModScan()
+            val items = LaunchPrecheck.check(activity.applicationContext, version, modScan)
+            val operation = if (items.isEmpty()) {
+                LaunchGameOperation.RealLaunch(version, quickPlay, skipAccountRefresh, modScan)
             } else {
-                updateOperation(
-                    LaunchGameOperation.Precheck(version, quickPlay, skipAccountRefresh, items)
-                )
+                LaunchGameOperation.Precheck(version, quickPlay, skipAccountRefresh, items, modScan)
             }
+            updateOperation(operation)
         }
     }
 
@@ -50,10 +49,11 @@ class LaunchGameViewModel : ViewModel() {
         exitActivity: () -> Unit,
         submitError: (ErrorViewModel.ThrowableMessage) -> Unit,
         quickPlay: QuickPlay?,
-        skipAccountRefresh: Boolean
+        skipAccountRefresh: Boolean,
+        modScan: LaunchModScan
     ) {
         _launchFlow.update {
-            GameLaunchFlow(viewModelScope).also {
+            GameLaunchFlow(viewModelScope, modScan).also {
                 it.launch(
                     context = activity,
                     version = version,
