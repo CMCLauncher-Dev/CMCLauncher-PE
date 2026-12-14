@@ -51,6 +51,7 @@ object LaunchTiming {
         clock.begin(originMs)
     }
 
+    @JvmOverloads
     fun mark(label: String, details: String = "") {
         val sample = clock.sample() ?: return
         val timestamp = System.currentTimeMillis()
