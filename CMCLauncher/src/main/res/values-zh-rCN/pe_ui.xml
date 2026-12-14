@@ -177,6 +177,8 @@
     <string name="pe_settings_diagnostics_detail">最近的崩溃记录、设备信息和启动器日志</string>
     <string name="pe_diagnostics_export_failed">无法生成诊断包</string>
     <string name="pe_settings_update">更新</string>
+    <string name="pe_update_auto_check">启动时自动检查更新</string>
+    <string name="pe_update_auto_check_summary">在应用启动时自动查询所选通道的最新版本</string>
     <string name="pe_update_channel_stable">稳定版</string>
     <string name="pe_update_channel_beta">测试版</string>
     <string name="pe_update_check">检查更新</string>

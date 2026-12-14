@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -21,23 +20,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
 import android.widget.Toast
-import android.content.Intent
-import android.net.Uri
-import androidx.core.content.FileProvider
-import com.cmc.launcher.game.download.engine.DownloadEngine
-import com.cmc.launcher.game.download.engine.DownloadRequest
 import com.cmc.launcher.game.update.UpdateChecker
-import com.cmc.launcher.game.update.UpdateDownloadState
 import com.cmc.launcher.game.update.UpdateDownloader
 import com.cmc.launcher.game.update.UpdateRelease
 import com.cmc.launcher.setting.enums.UpdateChannel
-import com.cmc.launcher.ui.components.SimpleAlertDialog
+import com.cmc.launcher.ui.components.MenuSwitchButton
 import kotlinx.coroutines.Dispatchers
 import com.cmc.launcher.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import androidx.compose.runtime.rememberCoroutineScope
 import com.cmc.launcher.BuildConfig
 import com.cmc.launcher.R
@@ -55,7 +47,7 @@ import com.cmc.launcher.ui.screens.NestedNavDisplay
 import com.cmc.launcher.ui.screens.NestedNavKey
 import com.cmc.launcher.ui.screens.NormalNavKey
 import com.cmc.launcher.ui.screens.content.settings.JavaManageScreen
-import com.cmc.launcher.ui.screens.content.settings.UpdateDownloadDialog
+import com.cmc.launcher.ui.screens.content.settings.UpdatePromptHost
 import com.cmc.launcher.ui.screens.content.settings.MirrorSettingScreen
 import com.cmc.launcher.ui.screens.content.transfer.ReceiveInstanceDialog
 import com.cmc.launcher.ui.screens.onBack
@@ -107,45 +99,15 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
     var showReceive by rememberSaveable { mutableStateOf(false) }
     val language = AllSettings.launcherLanguage.state
     val channel = AllSettings.updateChannel.state
+    val autoCheckUpdate = AllSettings.autoCheckUpdate.state
     var updateRelease by remember { mutableStateOf<UpdateRelease?>(null) }
-    var updateDownload by remember { mutableStateOf<UpdateRelease?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val downloadState by UpdateDownloader.state.collectAsState()
-    val shownRelease = updateDownload ?: (downloadState as? UpdateDownloadState.Running)?.release
-    shownRelease?.let { release ->
-        UpdateDownloadDialog(
-            release = release,
-            onDismiss = {
-                updateDownload = null
-                if (UpdateDownloader.state.value !is UpdateDownloadState.Running) {
-                    UpdateDownloader.clear()
-                }
-            }
-        )
-    }
-    updateRelease?.let { release ->
-        SimpleAlertDialog(
-            title = stringResource(R.string.pe_update_title),
-            text = stringResource(R.string.pe_update_found, release.version) +
-                    if (release.prerelease) "\n" + stringResource(R.string.pe_update_channel_beta) else "",
-            confirmText = stringResource(R.string.pe_update_open),
-            onConfirm = {
-                if (release.apkUrl == null) {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        )
-                    }
-                } else {
-                    updateDownload = release
-                }
-                updateRelease = null
-            },
-            onDismiss = { updateRelease = null }
-        )
-    }
+
+    UpdatePromptHost(
+        updateRelease = updateRelease,
+        onDismiss = { updateRelease = null }
+    )
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -237,6 +199,12 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
             item {
                 CmcSection(title = stringResource(R.string.pe_settings_update))
                 CmcPanel {
+                    MenuSwitchButton(
+                        text = stringResource(R.string.pe_update_auto_check),
+                        switch = autoCheckUpdate,
+                        onSwitch = { AllSettings.autoCheckUpdate.save(it) }
+                    )
+                    CmcDivider()
                     UpdateChannel.entries.forEach { option ->
                         CmcRadioRow(
                             text = stringResource(option.textRes),
@@ -251,7 +219,7 @@ private fun SettingsHome(onOpen: (NormalNavKey.Settings) -> Unit) {
                         iconRes = R.drawable.ic_autorenew,
                         endIconRes = R.drawable.ic_arrow_right_rounded,
                         onClick = {
-                            if (updateDownload != null) {
+                            if (UpdateDownloader.isActive) {
                                 Toast.makeText(
                                     context,
                                     R.string.pe_update_busy,

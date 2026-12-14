@@ -18,8 +18,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,6 +46,9 @@ import com.cmc.launcher.game.path.GamePathManager
 import com.cmc.launcher.game.path.getVersionsHome
 import com.cmc.launcher.game.plugin.PluginLoader
 import com.cmc.launcher.game.renderer.Renderers
+import com.cmc.launcher.game.update.UpdateChecker
+import com.cmc.launcher.game.update.UpdateDownloader
+import com.cmc.launcher.game.update.UpdateRelease
 import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.installed.VersionsManager
 import com.cmc.launcher.notification.NotificationManager
@@ -62,6 +71,7 @@ import com.cmc.launcher.ui.screens.content.elements.LaunchGameOperation
 import com.cmc.launcher.ui.screens.content.elements.TitleTaskFlowDialog
 import com.cmc.launcher.ui.screens.content.navigateToLogView
 import com.cmc.launcher.ui.screens.content.navigateToWeb
+import com.cmc.launcher.ui.screens.content.settings.UpdatePromptHost
 import com.cmc.launcher.ui.screens.main.MainScreen
 import com.cmc.launcher.ui.screens.main.crashlogs.LogShareMenu
 import com.cmc.launcher.ui.screens.main.crashlogs.LogShareMenuOperation
@@ -93,6 +103,7 @@ import com.cmc.launcher.viewmodel.ModpackVersionNameOperation
 import com.cmc.launcher.viewmodel.ScreenBackStackViewModel
 import com.cmc.launcher.viewmodel.VulkanCheckerViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -425,6 +436,8 @@ class MainActivity : BaseAppCompatActivity() {
                         vulkanCheckerViewModel.resumeCont()
                     }
                 )
+
+                AutoUpdateCheck()
             }
         }
     }
@@ -643,4 +656,49 @@ class MainActivity : BaseAppCompatActivity() {
         }
         return super.dispatchKeyEvent(event)
     }
+}
+
+/**
+ * 启动时自动检查更新宿主。
+ *
+ * 仅在设置开启时执行一次静默检查：从 GitHub 查询所选渠道的最新版本，
+ * 与已安装版本比对后发现新版本时才弹出提示，检查失败时静默忽略。
+ *
+ * Startup auto-update check host.
+ *
+ * Runs a silent check once only when the setting is enabled: queries the
+ * latest release of the selected channel from GitHub, prompts only when a
+ * newer version is found, and silently ignores any failure.
+ */
+@Composable
+private fun AutoUpdateCheck() {
+    val context = LocalContext.current
+    val autoCheckEnabled = AllSettings.autoCheckUpdate.state
+    val channel = AllSettings.updateChannel.state
+    var updateRelease by remember { mutableStateOf<UpdateRelease?>(null) }
+
+    LaunchedEffect(Unit) {
+        if (!autoCheckEnabled) return@LaunchedEffect
+        if (UpdateDownloader.isActive) return@LaunchedEffect
+        val preferLite = !BuildConfig.BUNDLE_JRE
+        val release = try {
+            UpdateChecker.latest(channel, preferLite)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Logger.warning(TAG, "Auto update check failed", error)
+            return@LaunchedEffect
+        } ?: return@LaunchedEffect
+        val installed = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull()
+        if (UpdateChecker.isNewer(installed, release.version)) {
+            updateRelease = release
+        }
+    }
+
+    UpdatePromptHost(
+        updateRelease = updateRelease,
+        onDismiss = { updateRelease = null }
+    )
 }

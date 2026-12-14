@@ -98,6 +98,8 @@ object AllSettings : SettingsRegistry() {
 
     val updateChannel = enumSetting("updateChannel", UpdateChannel.STABLE)
 
+    val autoCheckUpdate = boolSetting("autoCheckUpdate", true)
+
     val downloadCleanupAfterInstall = boolSetting("downloadCleanupAfterInstall", true)
 
     val physicalMouseMode = boolSetting("physicalMouseMode", true)
