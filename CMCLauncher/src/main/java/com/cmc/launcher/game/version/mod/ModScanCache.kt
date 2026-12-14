@@ -173,15 +173,19 @@ internal class ModScanCache(private val modsDir: File) {
 
     fun load(): Map<String, ModScanCacheEntry> {
         val file = cacheFile
-        if (!file.isFile || !cacheMarker.isFile || cacheMarker.readText() != MOD_SCAN_CACHE_FORMAT) return emptyMap()
+        if (!file.isFile) return emptyMap()
         return try {
-            val document = file.inputStream().bufferedReader().use {
-                GSON.fromJson(it, CacheDocument::class.java)
-            }
-            if (document == null || document.cacheVersion != CACHE_VERSION || document.parserVersion != PARSER_VERSION) {
+            if (!cacheMarker.isFile || cacheMarker.readText() != MOD_SCAN_CACHE_FORMAT) {
                 emptyMap()
             } else {
-                document.entries.orEmpty().mapNotNull { it.materialize() }.associateBy { it.path }
+                val document = file.inputStream().bufferedReader().use {
+                    GSON.fromJson(it, CacheDocument::class.java)
+                }
+                if (document == null || document.cacheVersion != CACHE_VERSION || document.parserVersion != PARSER_VERSION) {
+                    emptyMap()
+                } else {
+                    document.entries.orEmpty().mapNotNull { it.materialize() }.associateBy { it.path }
+                }
             }
         } catch (e: CancellationException) {
             throw e

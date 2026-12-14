@@ -19,7 +19,6 @@ class ModScanCacheTest {
     val folder = TemporaryFolder()
 
     private val mods get() = folder.newFolder("mods")
-
     private fun writeMod(directory: File, name: String, id: String): File {
         val file = File(directory, name)
         val json = """{"id":"$id","name":"$id","version":"1.0","depends":{"api":"[1,)"}}"""
@@ -30,6 +29,11 @@ class ModScanCacheTest {
         }
         return file
     }
+
+    private fun findCacheDirectory(directory: File): File =
+        directory.parentFile!!.listFiles()!!.single {
+            it.isDirectory && it.name.startsWith(MOD_SCAN_CACHE_DIRECTORY_PREFIX)
+        }
 
     @Test
     fun cacheSurvivesNewScannerAndReusesMetadata() = runBlocking {
@@ -82,9 +86,7 @@ class ModScanCacheTest {
     fun malformedCacheIsIgnoredAndReplaced() = runBlocking {
         val directory = mods
         writeMod(directory, "example.jar", "example")
-        val cacheDirectory = directory.listFiles()!!.first {
-            it.name.startsWith(MOD_SCAN_CACHE_DIRECTORY_PREFIX)
-        }
+        val cacheDirectory = findCacheDirectory(directory)
         val cacheFile = cacheDirectory.listFiles()!!.single { it.name == "metadata.json" }
         val marker = cacheDirectory.listFiles()!!.single { it.name == "metadata.cache" }
         cacheFile.writeText("not-json")
@@ -101,11 +103,11 @@ class ModScanCacheTest {
         val directory = mods
         writeMod(directory, "example.jar", "example")
         LaunchModScan().precheck(directory)
-        val cacheDirectory = directory.listFiles()!!.single {
-            it.name.startsWith(MOD_SCAN_CACHE_DIRECTORY_PREFIX)
-        }
+        val cacheDirectory = findCacheDirectory(directory)
         val cacheFile = cacheDirectory.listFiles()!!.single { it.name == "metadata.json" }
+        val marker = cacheDirectory.listFiles()!!.single { it.name == "metadata.cache" }
         cacheFile.writeText(cacheFile.readText().replace("\"parserVersion\": 1", "\"parserVersion\": 2"))
+        marker.writeText("1:1")
 
         val scan = LaunchModScan()
         assertEquals("example", scan.precheck(directory).single().id)
