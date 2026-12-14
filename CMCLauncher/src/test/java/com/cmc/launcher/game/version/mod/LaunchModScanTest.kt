@@ -36,6 +36,53 @@ class LaunchModScanTest {
         return file
     }
 
+    private data class ScanSample(val totalUs: Long, val secondUs: Long)
+
+    private suspend fun measureScan(reuse: Boolean, expected: Set<String>): ScanSample {
+        val directory = mods
+        val session = LaunchModScan()
+        val start = System.nanoTime()
+        val first = if (reuse) {
+            session.precheck(directory)
+        } else {
+            AllModReader(directory).readAllLocals(includeIcons = false)
+        }
+        val midpoint = System.nanoTime()
+        val second = if (reuse) {
+            session.consume(directory)
+        } else {
+            AllModReader(directory).readAllLocals(includeIcons = false)
+        }
+        val end = System.nanoTime()
+        assertEquals(expected, first.map { it.id }.toSet())
+        assertEquals(expected, second.map { it.id }.toSet())
+        assertEquals(expected.size, second.size)
+        if (reuse) assertEquals(expected.size, session.reusedCount)
+        return ScanSample((end - start) / 1000L, (end - midpoint) / 1000L)
+    }
+
+    @Test
+    fun compareTwoScansOf512UnchangedMods() = runBlocking {
+        val expected = (0 until 512).map { "example$it" }.toSet()
+        expected.forEach { writeMod("$it.jar", it) }
+        repeat(2) {
+            measureScan(false, expected)
+            measureScan(true, expected)
+        }
+        repeat(10) { round ->
+            val reuseFirst = round % 2 == 0
+            val a = measureScan(reuseFirst, expected)
+            val b = measureScan(!reuseFirst, expected)
+            val baseline = if (reuseFirst) b else a
+            val reused = if (reuseFirst) a else b
+            println(
+                "MOD_SCAN round=$round files=${expected.size} " +
+                    "baseline_us=${baseline.totalUs} reuse_us=${reused.totalUs} " +
+                    "baseline_second_us=${baseline.secondUs} reuse_second_us=${reused.secondUs}"
+            )
+        }
+    }
+
     @Test
     fun unchangedModsAreReusedOnlyOnceWithoutIcons() = runBlocking {
         writeMod("example.jar", "example")
