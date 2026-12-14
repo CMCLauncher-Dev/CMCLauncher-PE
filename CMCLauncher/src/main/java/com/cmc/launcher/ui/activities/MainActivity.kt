@@ -34,6 +34,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.movtery.guide.GuideHost
 import com.movtery.petlib.PetGazeRouter
+import com.cmc.launcher.BuildConfig
 import com.cmc.launcher.R
 import com.cmc.launcher.context.COPY_LABEL_LINK
 import com.cmc.launcher.coroutine.Task
