@@ -86,6 +86,7 @@ class ModScanCacheTest {
     fun malformedCacheIsIgnoredAndReplaced() = runBlocking {
         val directory = mods
         writeMod(directory, "example.jar", "example")
+        LaunchModScan().precheck(directory)
         val cacheDirectory = findCacheDirectory(directory)
         val cacheFile = cacheDirectory.listFiles()!!.single { it.name == "metadata.json" }
         val marker = cacheDirectory.listFiles()!!.single { it.name == "metadata.cache" }
