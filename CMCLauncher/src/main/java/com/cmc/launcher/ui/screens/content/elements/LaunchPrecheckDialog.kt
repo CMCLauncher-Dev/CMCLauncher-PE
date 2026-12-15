@@ -36,6 +36,11 @@ internal fun LaunchPrecheckDialog(
             }
         }
     ) {
+        // 内容区域使用弹性权重且不强制填充：高度不足时优先压缩内容而不是挤压底部按钮栏，
+        // 避免横屏/竖屏下「继续」按钮被挤出可视区域导致无法启动游戏（issue #12）。
+        // Use an elastic non-fill weight for the content area: when the window height
+        // is limited (e.g. landscape), the content shrinks first instead of squeezing the
+        // bottom action buttons out of view, which previously blocked launching (issue #12).
         Column(
             Modifier.fillMaxWidth().weight(1f, fill = false).padding(horizontal = Space.xl, vertical = Space.sm),
             verticalArrangement = Arrangement.spacedBy(Space.sm)
@@ -44,6 +49,9 @@ internal fun LaunchPrecheckDialog(
                 text = stringResource(R.string.pe_precheck_summary, items.size),
                 style = MaterialTheme.typography.bodyMedium
             )
+            // 列表改为弹性权重代替固定高度，空间不足时在内部滚动而非撑爆弹窗。
+            // Replaced the fixed max height with an elastic weight so the list scrolls
+            // within the available space instead of expanding the dialog beyond the window.
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(Space.sm)
