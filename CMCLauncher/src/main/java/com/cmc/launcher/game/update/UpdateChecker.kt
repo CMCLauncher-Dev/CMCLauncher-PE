@@ -51,9 +51,13 @@ object UpdateChecker {
     private const val RELEASES_URL =
         "https://api.github.com/repos/CMCLauncher-Dev/CMCLauncher-PE/releases?per_page=30"
 
-    // 语义化版本号匹配正则（x.y.z）
-    // Semantic version (x.y.z) matching regex
-    private val VERSION_PATTERN = Regex("""(?<!\d)(\d+)\.(\d+)\.(\d+)(?!\d)""")
+    // 语义化版本号匹配正则（x.y.z，可带 - 预发布后缀，如 1.0.6-beta15）
+    // Semantic version (x.y.z, optionally with a -prerelease suffix, e.g. 1.0.6-beta15) matching regex
+    private val VERSION_PATTERN = Regex("""(?<!\d)(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z]+))?(?!\d)""")
+
+    // 后缀末尾的序号匹配正则（beta15 -> 15，rc2 -> 2）
+    // Trailing sequence number of a version suffix (beta15 -> 15, rc2 -> 2)
+    private val SUFFIX_NUMBER_PATTERN = Regex("""\d+$""")
 
     /**
      * 查询指定渠道下的最新可用版本。
@@ -84,7 +88,7 @@ object UpdateChecker {
                     val prerelease = release.optBoolean("prerelease")
                     if (channel == UpdateChannel.STABLE && prerelease) continue
                     val parsed = parse(release, prerelease, preferLite) ?: continue
-                    if (best == null || compareVersions(parsed.version, best.version) > 0) {
+                    if (best == null || isBetterCandidate(parsed, best, channel)) {
                         best = parsed
                     }
                 }
@@ -164,10 +168,12 @@ object UpdateChecker {
     }
 
     /**
-     * 从文本中提取语义化版本号（x.y.z），未匹配到返回 null。
+     * 从文本中提取完整语义化版本号（x.y.z，可带 - 预发布后缀，如 1.0.6-beta15），
+     * 未匹配到返回 null。
      *
-     * Extracts a semantic version (x.y.z) from the text; returns null when
-     * no match is found.
+     * Extracts a full semantic version (x.y.z, optionally with a -prerelease
+     * suffix, e.g. 1.0.6-beta15) from the text; returns null when no match
+     * is found.
      */
     private fun extractVersion(text: String): String? {
         val match = VERSION_PATTERN.find(text) ?: return null
@@ -193,6 +199,15 @@ object UpdateChecker {
     }
 
     /**
+     * 返回版本后缀末尾的序号（如 beta15 -> 15），无数字序号返回 0。
+     *
+     * Returns the trailing number of a version suffix (e.g. beta15 -> 15),
+     * or 0 when the suffix has no trailing number.
+     */
+    private fun suffixNumber(suffix: String): Int =
+        SUFFIX_NUMBER_PATTERN.find(suffix)?.value?.toIntOrNull() ?: 0
+
+    /**
      * 将版本号拆分为数字段列表（忽略 '-' 之后的后缀部分）。
      *
      * Splits a version into a list of numeric parts (ignoring the suffix
@@ -205,11 +220,14 @@ object UpdateChecker {
 
     /**
      * 比较两个版本号：先逐段比较数字部分，
-     * 数字部分相同时再按后缀优先级比较。
+     * 数字部分相同时再按后缀优先级比较，
+     * 后缀类型也相同时再按后缀序号比较（如 beta15 > beta14）。
      * 返回值遵循 Comparator 约定（正数表示 left 更新）。
      *
      * Compares two versions: compares numeric parts segment by segment,
-     * then falls back to suffix priority when the numeric parts are equal.
+     * then falls back to suffix priority when the numeric parts are equal,
+     * and finally compares the suffix number when the suffix type is also
+     * equal (e.g. beta15 > beta14).
      * The return value follows the Comparator convention (positive means
      * left is newer).
      */
@@ -221,6 +239,36 @@ object UpdateChecker {
             val rightValue = rightParts.getOrElse(index) { 0 }
             if (leftValue != rightValue) return leftValue - rightValue
         }
-        return suffixRank(left.substringAfter('-', "")) - suffixRank(right.substringAfter('-', ""))
+        val leftSuffix = left.substringAfter('-', "")
+        val rightSuffix = right.substringAfter('-', "")
+        val rankDiff = suffixRank(leftSuffix) - suffixRank(rightSuffix)
+        if (rankDiff != 0) return rankDiff
+        if (leftSuffix.isBlank() || rightSuffix.isBlank()) return 0
+        return suffixNumber(leftSuffix) - suffixNumber(rightSuffix)
+    }
+
+    /**
+     * 渠道感知的候选选择：STABLE 渠道下 Pure 版本号比较即可；
+     * BETA 渠道下，当数字部分相同且候选是预发布版时，
+     * 优先候选（保证 beta15 能压过同数字的正式版，从而持续推送 beta 线）。
+     *
+     * Channel-aware candidate selection: for the STABLE channel the plain
+     * version comparison is enough; for the BETA channel, when the numeric
+     * parts are equal and the candidate is a prerelease, the candidate wins
+     * (so beta15 can beat a stable release with the same numeric part and
+     * beta-line updates keep flowing).
+     */
+    private fun isBetterCandidate(
+        candidate: UpdateRelease,
+        current: UpdateRelease,
+        channel: UpdateChannel
+    ): Boolean {
+        if (candidate.version.substringBefore('-') != current.version.substringBefore('-')) {
+            return compareVersions(candidate.version, current.version) > 0
+        }
+        if (channel == UpdateChannel.BETA && candidate.prerelease != current.prerelease) {
+            return candidate.prerelease
+        }
+        return compareVersions(candidate.version, current.version) > 0
     }
 }
