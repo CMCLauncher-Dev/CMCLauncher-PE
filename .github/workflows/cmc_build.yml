@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[auto-bump]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -76,6 +77,10 @@ jobs:
           sdkmanager --install "platforms;android-37.0" "platforms;android-37.2" "build-tools;36.0.0" "ndk;25.2.9519653"
           printf 'ANDROID_NDK_HOME=%s/ndk/25.2.9519653\n' "$ANDROID_HOME" >> "$GITHUB_ENV"
 
+      - name: Bump launcher version
+        if: ${{ !contains(github.event.head_commit.message, '[build-only]') }}
+        run: bash .github/scripts/bump-version.sh
+
       - name: Read launcher version
         run: |
           version=$(grep -m1 '^launcher_version_name=' gradle.properties | cut -d= -f2)
@@ -140,12 +145,15 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: ${{ !contains(github.event.head_commit.message, '[build-only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[build-only]') && !contains(github.event.head_commit.message, '[auto-bump]') }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+
+      - name: Bump launcher version
+        run: bash .github/scripts/bump-version.sh
 
       - name: Read launcher version
         run: |
@@ -226,3 +234,11 @@ jobs:
       #         --no-progress \
       #         --no-cli-pager || exit 1
       #     done
+
+      - name: Commit bumped launcher version
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add gradle.properties
+          git diff --cached --quiet || git commit -m "[auto-bump] Bump launcher version to ${LAUNCHER_VERSION}"
+          git push origin HEAD:main
