@@ -94,7 +94,8 @@ import com.cmc.launcher.ui.screens.game.elements.SendKeycodeState
 import com.cmc.launcher.ui.screens.game.multiplayer.TerracottaOperation
 import com.cmc.launcher.ui.screens.game.multiplayer.rememberTerracottaViewModel
 import com.cmc.launcher.ui.screens.main.control_editor.ControlEditor
-import com.cmc.launcher.utils.currentGameDisplayLayout
+import com.cmc.launcher.utils.GameDisplayLayout
+import com.cmc.launcher.utils.rememberGameDisplayLayout
 import com.cmc.launcher.utils.logging.Logger
 import com.cmc.launcher.viewmodel.EditorViewModel
 import com.cmc.launcher.viewmodel.EventViewModel
@@ -562,6 +563,7 @@ fun GameScreen(
         modifier = Modifier.fillMaxSize()
     ) {
         val screenSize = rememberBoxSize()
+        val gameDisplayLayout = rememberGameDisplayLayout(screenSize)
 
         if (!viewModel.isEditingLayout) {
             if (AllSettings.gamepadControl.state) {
@@ -613,6 +615,7 @@ fun GameScreen(
                     modifier = Modifier.fillMaxSize(),
                     cursorMode = cursorMode,
                     screenSize = screenSize,
+                    gameDisplayLayout = gameDisplayLayout,
                     onInputAreaRectUpdated = onInputAreaRectUpdated,
                     textInputMode = textInputMode,
                     isMoveOnlyPointer = { viewModel.moveOnlyPointers.contains(it) },
@@ -627,7 +630,6 @@ fun GameScreen(
                 )
             }
 
-            val gameDisplayLayout = currentGameDisplayLayout(screenSize)
             MinecraftHotbar(
                 screenSize = screenSize,
                 rule = AllSettings.hotbarRule.state,
@@ -887,6 +889,7 @@ private fun MouseControlLayout(
     modifier: Modifier = Modifier,
     cursorMode: Int,
     screenSize: IntSize,
+    gameDisplayLayout: GameDisplayLayout,
     onInputAreaRectUpdated: (IntRect?) -> Unit,
     textInputMode: TextInputMode,
     isMoveOnlyPointer: (PointerId) -> Boolean,
@@ -924,7 +927,7 @@ private fun MouseControlLayout(
             onMouse = onMouseMoved,
             gamepadViewModel = gamepadViewModel,
             onTap = { position ->
-                val gamePosition = currentGameDisplayLayout(screenSize).mapToGame(position)
+                val gamePosition = gameDisplayLayout.mapToGame(position)
                 CallbackBridge.putMouseEventWithCoords(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_LEFT.toInt(), gamePosition.x, gamePosition.y)
             },
             onCapturedTap = {
@@ -949,7 +952,8 @@ private fun MouseControlLayout(
                 }
             },
             onPointerMove = { pos ->
-                pos.sendPosition(screenSize)
+                val gamePosition = gameDisplayLayout.mapToGame(pos)
+                CallbackBridge.sendCursorPos(gamePosition.x, gamePosition.y)
             },
             onCapturedMove = { delta ->
                 CallbackBridge.sendCursorDelta(
@@ -973,9 +977,4 @@ private fun MouseControlLayout(
             }
         )
     }
-}
-
-private fun Offset.sendPosition(screenSize: IntSize) {
-    val gamePosition = currentGameDisplayLayout(screenSize).mapToGame(this)
-    CallbackBridge.sendCursorPos(gamePosition.x, gamePosition.y)
 }

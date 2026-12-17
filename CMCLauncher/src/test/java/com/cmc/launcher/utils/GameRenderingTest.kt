@@ -16,6 +16,29 @@ import org.junit.Test
 
 class GameRenderingTest {
     @Test
+    fun retainedLayoutPreservesCoordinatesAndChangesWithViewport() {
+        val screen = IntSize(2560, 1440)
+        val render = IntSize(1024, 768)
+        val positions = listOf(Offset.Zero, Offset(1280f, 720f), Offset(2521.5f, 1390.75f))
+        for (custom in listOf(false, true)) {
+            val layout = gameDisplayLayout(screen, render, isCustom = custom)
+            for (point in positions) {
+                assertEquals(
+                    Offset(
+                        (point.x - layout.offset.x) * (render.width / layout.displaySize.width.toFloat()),
+                        (point.y - layout.offset.y) * (render.height / layout.displaySize.height.toFloat())
+                    ),
+                    layout.mapToGame(point)
+                )
+            }
+        }
+        assertEquals(Offset(512f, 384f), gameDisplayLayout(screen, render, true).mapToGame(positions[1]))
+        val portrait = gameDisplayLayout(IntSize(1440, 2560), render, true)
+        assertEquals(Offset(512f, 384f), portrait.mapToGame(Offset(720f, 1280f)))
+        assertEquals(Offset.Zero, gameDisplayLayout(IntSize.Zero, IntSize.Zero, true).mapToGame(positions[1]))
+    }
+
+    @Test
     fun unmeasuredCustomSurfaceDoesNotCrashOrProduceInvalidCoordinates() {
         val display = IntSize(1000, 0)
         val size = computeGameRenderSize(display, ResolutionRule.CUSTOM, 100, 800, 600)

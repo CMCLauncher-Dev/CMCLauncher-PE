@@ -47,6 +47,9 @@ data class GameDisplayLayout(
     /** 显示区域相对屏幕左上角的偏移 / Offset of the display area from the screen's top-left corner */
     val offset: IntOffset
 ) {
+    private val hasDisplay = displaySize.width > 0 && displaySize.height > 0
+    private val scaleX = if (hasDisplay) renderSize.width / displaySize.width.toFloat() else 0f
+    private val scaleY = if (hasDisplay) renderSize.height / displaySize.height.toFloat() else 0f
 
     /**
      * 将屏幕坐标映射为游戏渲染坐标。
@@ -56,9 +59,7 @@ data class GameDisplayLayout(
      * First subtract the display area offset, then scale by the render/display size ratio.
      */
     fun mapToGame(position: Offset): Offset {
-        if (displaySize.width <= 0 || displaySize.height <= 0) return Offset.Zero
-        val scaleX = renderSize.width / displaySize.width.toFloat()
-        val scaleY = renderSize.height / displaySize.height.toFloat()
+        if (!hasDisplay) return Offset.Zero
         return Offset(
             (position.x - offset.x) * scaleX,
             (position.y - offset.y) * scaleY
@@ -134,16 +135,17 @@ fun rememberGameRenderSize(screenSize: IntSize): IntSize {
     }
 }
 
-/**
- * 获取当前游戏显示布局。
- * 自定义分辨率下按等比缩放居中显示，否则直接铺满屏幕。
- *
- * Get the current game display layout.
- * In custom resolution mode it is scaled proportionally and centered; otherwise it fills the screen.
- */
-fun currentGameDisplayLayout(screenSize: IntSize): GameDisplayLayout {
-    val renderSize = computeGameRenderSize(screenSize)
-    return if (AllSettings.resolutionRule.state == ResolutionRule.CUSTOM) {
+@Composable
+fun rememberGameDisplayLayout(screenSize: IntSize): GameDisplayLayout {
+    val renderSize = rememberGameRenderSize(screenSize)
+    val isCustom = AllSettings.resolutionRule.state == ResolutionRule.CUSTOM
+    return remember(screenSize, renderSize, isCustom) {
+        gameDisplayLayout(screenSize, renderSize, isCustom)
+    }
+}
+
+internal fun gameDisplayLayout(screenSize: IntSize, renderSize: IntSize, isCustom: Boolean): GameDisplayLayout {
+    return if (isCustom) {
         computeGameDisplayLayout(screenSize, renderSize)
     } else {
         GameDisplayLayout(
