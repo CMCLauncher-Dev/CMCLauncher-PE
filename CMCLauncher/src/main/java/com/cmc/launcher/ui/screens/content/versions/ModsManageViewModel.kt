@@ -363,7 +363,9 @@ internal class ModsUpdaterViewModel(
     fun check(mods: List<RemoteMod>) {
         if (checkingUpdates || modsUpdater != null || mods.isEmpty()) return
         val info = version.getVersionInfo() ?: return
-        val loader = info.primaryLoader?.loader?.takeIf { it.isLoader } ?: return
+        val loader = info.primaryLoader?.loader?.takeIf { it.isLoader }
+            ?: info.loaderInfos.firstOrNull { it.loader.isLoader }?.loader
+            ?: return
         updateCheckResult = null
         checkingUpdates = true
         checkJob = viewModelScope.launch {

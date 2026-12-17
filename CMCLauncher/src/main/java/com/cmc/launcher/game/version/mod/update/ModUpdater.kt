@@ -11,6 +11,7 @@ import com.cmc.launcher.game.version.mod.isDisabled
 import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.ui.androidText
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.nio.file.Files
@@ -33,6 +34,7 @@ class ModUpdater(
                 id = "ModUpdater.Install",
                 title = androidText(R.string.mods_update_task_download),
                 icon = R.drawable.ic_update,
+                dispatcher = Dispatchers.IO,
             ) { task ->
                 val staging = Files.createTempDirectory(modsDir.toPath(), ".cmc-mod-update-").toFile()
                 try {
