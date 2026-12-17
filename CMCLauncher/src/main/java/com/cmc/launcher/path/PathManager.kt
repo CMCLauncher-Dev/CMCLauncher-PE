@@ -180,7 +180,7 @@ class PathManager {
             FILE_TERRACOTTA_LOG = File(DIR_FILES_EXTERNAL, "terracotta.log")
             FILE_SPONSORS_CACHE = File(DIR_CACHE, "monthly_sponsors.json")
 
-            val roots = listOf(DIR_FILES_PRIVATE, DIR_FILES_EXTERNAL, DIR_CACHE, DIR_RUNTIME_MOD)
+            val roots = listOfNotNull(DIR_FILES_PRIVATE, DIR_FILES_EXTERNAL, DIR_CACHE, DIR_RUNTIME_MOD)
             if (force || readyRoots != roots) {
                 val dirsReady = createDirs()
                 val legacyHandled = handleLegacy()
@@ -195,7 +195,7 @@ class PathManager {
          */
         private fun createDirs(): Boolean {
             var ready = true
-            listOf(
+            listOfNotNull(
                 DIR_RUNTIME_MOD, DIR_GAME, DIR_ACCOUNT_SKIN, DIR_ACCOUNT_CAPE, DIR_MULTIRT,
                 DIR_JNA, DIR_COMPONENTS, DIR_MOUSE_POINTER, DIR_BACKGROUND,
                 DIR_CACHE_GAME_DOWNLOADER, DIR_CACHE_MODPACK_DOWNLOADER, DIR_CACHE_MODPACK_EXPORTER,
