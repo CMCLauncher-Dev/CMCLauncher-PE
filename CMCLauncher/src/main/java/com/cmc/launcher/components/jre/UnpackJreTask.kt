@@ -38,7 +38,7 @@ class UnpackJreTask(
                 }
                 else -> {
                     val packs = remotePacks.value
-                    val pack = JreRemote.packFor(packs, jre.jreName, getArchName())
+                    val pack = JreRemote.packFor(packs, jre, getArchName())
                     if (pack == null) {
                         Logger.warning(TAG, "No remote pack for ${jre.jreName} on ${getArchName()}")
                         isCheckFailed = true

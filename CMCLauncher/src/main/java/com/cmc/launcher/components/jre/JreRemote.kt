@@ -40,8 +40,8 @@ object JreRemote {
         }.getOrDefault(emptyMap())
     }
 
-    fun packFor(packs: Map<String, RemoteJrePack>, jreName: String, arch: String): RemoteJrePack? {
-        val pack = packs[jreName] ?: return null
+    fun packFor(packs: Map<String, RemoteJrePack>, jre: Jre, arch: String): RemoteJrePack? {
+        val pack = packs[jre.jrePath.substringAfterLast('/')] ?: return null
         val universal = pack.files.firstOrNull { it.name == "universal.tar.xz" } ?: return null
         val bins = pack.files.firstOrNull { it.name == "bin-$arch.tar.xz" } ?: return null
         return pack.copy(files = listOf(universal, bins))
