@@ -31,21 +31,16 @@ import com.cmc.launcher.ui.screens.content.versions.elements.ModsUpdateOperation
 import com.cmc.launcher.ui.screens.content.versions.elements.filterMods
 import com.cmc.launcher.utils.file.FolderFileCounter
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.LinkedList
 import java.util.Locale
-import kotlin.time.Duration.Companion.milliseconds
 
 internal class ModsManageViewModel(
     modsDir: File
@@ -81,11 +76,9 @@ internal class ModsManageViewModel(
 
     var deleteAllOperation by mutableStateOf<DeleteAllOperation>(DeleteAllOperation.None)
 
-    private val modsToLoad = mutableListOf<RemoteMod>()
     private val loadQueue = LinkedList<Pair<RemoteMod, Boolean>>()
-    private val semaphore = Semaphore(8)
-    private var initialQueueSize = 0
-    private val queueMutex = Mutex()
+    private val activeLoads = mutableMapOf<RemoteMod, Job>()
+    private val loadSignal = Channel<Unit>(Channel.CONFLATED)
 
     var modsState by mutableStateOf<LoadingState>(LoadingState.None)
 
@@ -98,26 +91,29 @@ internal class ModsManageViewModel(
         checkCount: Boolean = true
     ) {
         job?.cancel()
-        job = viewModelScope.launch {
-            withContext(Dispatchers.Main) {
-                enabledCount = -1
-                disabledCount = -1
-            }
+        loadQueue.clear()
+        activeLoads.values.toList().forEach { it.cancel() }
+        val reload = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            enabledCount = -1
+            disabledCount = -1
             modsState = LoadingState.Loading
             selectedMods.clear()
             canUpdate = false
 
-            if (checkCount) modsCount.checkDir()
             try {
+                if (checkCount) modsCount.checkDir()
                 allMods = modReader.readAllForRemote()
                 issuePaths = ModIssueChecker.check(allMods.map { it.localMod }).map { it.filePath }.toSet()
                 filterMods(context)
-            } catch (_: CancellationException) {
-
+            } finally {
+                if (isActive) {
+                    modsState = LoadingState.None
+                    job = null
+                }
             }
-            modsState = LoadingState.None
-            job = null
         }
+        job = reload
+        reload.start()
     }
 
     fun checkCountAndRefresh(
@@ -245,70 +241,46 @@ internal class ModsManageViewModel(
 
     private fun startQueueProcessor() {
         viewModelScope.launch {
-            while (true) {
-                try {
-                    ensureActive()
-                } catch (_: Exception) {
-                    break
-                }
-
-                val task = queueMutex.withLock {
-                    loadQueue.poll()
-                } ?: run {
-                    delay(100.milliseconds)
-                    continue
-                }
-
-                val (mod, loadFromCache) = task
-                semaphore.acquire()
-
-                launch {
-                    try {
-                        mod.load(loadFromCache)
-                    } finally {
-                        semaphore.release()
+            for (signal in loadSignal) {
+                while (activeLoads.size < MAX_CONCURRENT_MOD_LOADS) {
+                    val task = loadQueue.firstOrNull { (mod, _) -> mod !in activeLoads } ?: break
+                    loadQueue.remove(task)
+                    val (mod, loadFromCache) = task
+                    val job = launch(start = CoroutineStart.LAZY) {
+                        try {
+                            mod.load(loadFromCache)
+                        } finally {
+                            activeLoads.remove(mod)
+                            loadSignal.trySend(Unit)
+                        }
                     }
+                    activeLoads[mod] = job
+                    job.start()
                 }
             }
         }
     }
 
     fun loadMod(mod: RemoteMod, loadFromCache: Boolean = true) {
-
-        if (!loadFromCache) {
-            doInScope {
-                queueMutex.withLock {
-                    loadQueue.removeAll { it.first == mod }
-                    loadQueue.addFirst(mod to false)
-                }
-            }
-            if (modsToLoad.contains(mod)) return
-            modsToLoad.add(mod)
-            return
+        if (modsState == LoadingState.Loading || mod !in allMods) return
+        if (loadFromCache) {
+            if (mod.isLoaded || mod in activeLoads || loadQueue.any { it.first == mod }) return
+            loadQueue.addLast(mod to true)
+        } else {
+            loadQueue.removeAll { it.first == mod }
+            loadQueue.addFirst(mod to false)
         }
-
-        if (modsToLoad.contains(mod)) return
-
-        modsToLoad.add(mod)
-        doInScope {
-            queueMutex.withLock {
-                val canJoin = loadQueue.size <= (initialQueueSize / 2)
-                if (canJoin || loadQueue.none { it.first == mod }) {
-                    loadQueue.add(mod to true)
-                    modsToLoad.add(mod)
-
-                    if (initialQueueSize == 0 || canJoin) {
-                        initialQueueSize = loadQueue.size
-                    }
-                }
-            }
-        }
+        loadSignal.trySend(Unit)
     }
 
     override fun onCleared() {
-        viewModelScope.cancel()
+        loadQueue.clear()
+        activeLoads.clear()
+        loadSignal.close()
     }
 }
+
+private const val MAX_CONCURRENT_MOD_LOADS = 8
 
 private data class ModsSortKey(
 
