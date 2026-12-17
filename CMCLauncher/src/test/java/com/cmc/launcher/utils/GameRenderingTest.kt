@@ -56,6 +56,9 @@ class GameRenderingTest {
         assertSame(NGGL4ESRenderer, recommendOpenGlRenderer("1.21.5", 3))
         assertSame(GL4ESRenderer, recommendOpenGlRenderer("1.21.4", 2))
         assertNull(recommendOpenGlRenderer("1.21.5", 2))
+        assertSame(NGGL4ESRenderer, recommendOpenGlRenderer("26.2", 3))
+        assertNull(recommendOpenGlRenderer("26.3", 3))
+        assertNull(recommendOpenGlRenderer("26.3-snapshot-2", 3))
         assertNull(recommendOpenGlRenderer("1.21.4", null))
         assertNull(recommendOpenGlRenderer(null, 3))
     }
