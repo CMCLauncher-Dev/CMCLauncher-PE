@@ -651,7 +651,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
         lastWindowSizeWasSentToSdl = false
         if (SdlBridge.sdlEnabled) {
             SDLActivity.getSDLSurface()?.let { surface ->
-                surface.surfaceChanged(null, 0, newSize.width, newSize.height)
+                surface.surfaceChanged(surface.holder, 0, newSize.width, newSize.height)
                 surface.nativeResize(newSize.width, newSize.height)
                 lastWindowSizeWasSentToSdl = true
             }
