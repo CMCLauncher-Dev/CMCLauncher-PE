@@ -1,9 +1,12 @@
 package com.cmc.launcher.components
 
-import com.cmc.launcher.utils.file.calculateFileSha1
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.security.MessageDigest
 
 const val ASSET_MANIFEST_FILE = "manifest.json"
 
@@ -94,20 +97,41 @@ suspend fun verifyComponentDirectory(
     directory: File,
     files: List<ComponentFile>,
     ignoredFiles: Set<String> = emptySet()
-): Boolean {
-    if (!directory.isDirectory) return false
+): Boolean = withContext(Dispatchers.IO) {
+    if (!directory.isDirectory) return@withContext false
+    val remaining = files.associateByTo(HashMap(files.size)) { it.outputPath }
+    if (remaining.size != files.size) return@withContext false
+    val digest = MessageDigest.getInstance(SHA1_ALGORITHM)
+    val buffer = ByteArray(32 * 1024)
+    val hex = "0123456789abcdef"
 
-    files.forEach { expected ->
-        val file = File(directory, expected.outputPath)
-        if (!file.isFile || file.length() != expected.size) return false
-        if (calculateFileSha1(file) != expected.sha1) return false
+    for (file in directory.walkTopDown()) {
+        ensureActive()
+        if (!file.isFile) continue
+        val relativePath = file.relativeTo(directory).invariantSeparatorsPath
+        if (relativePath in ignoredFiles) continue
+        val expected = remaining.remove(relativePath) ?: return@withContext false
+        if (file.length() != expected.size) return@withContext false
+        digest.reset()
+        var bytesRead = 0L
+        file.inputStream().use { input ->
+            while (true) {
+                ensureActive()
+                val size = input.read(buffer)
+                if (size == -1) break
+                digest.update(buffer, 0, size)
+                bytesRead += size
+            }
+        }
+        if (bytesRead != expected.size) return@withContext false
+        val bytes = digest.digest()
+        if (expected.sha1.length != bytes.size * 2) return@withContext false
+        for (i in bytes.indices) {
+            val value = bytes[i].toInt() and 0xff
+            if (expected.sha1[i * 2] != hex[value ushr 4] || expected.sha1[i * 2 + 1] != hex[value and 15]) {
+                return@withContext false
+            }
+        }
     }
-
-    val expectedPaths = files.mapTo(HashSet(files.size)) { it.outputPath }
-    val actualPaths = directory.walkTopDown()
-        .filter { it.isFile }
-        .map { it.relativeTo(directory).invariantSeparatorsPath }
-        .filter { it !in ignoredFiles }
-        .toSet()
-    return actualPaths == expectedPaths
+    remaining.isEmpty()
 }
