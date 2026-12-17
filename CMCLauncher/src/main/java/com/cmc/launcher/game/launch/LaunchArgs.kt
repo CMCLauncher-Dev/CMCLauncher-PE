@@ -513,12 +513,13 @@ class LaunchArgs(
     private fun generateLibClasspath(gameManifest: GameManifest): Array<String> {
         val libSortFix = LibSortFix()
         val libs = LinkedHashMap<GameManifest.Library, String>()
+        val librariesHome = getLibrariesHome(version.getGameHome())
 
         for (libItem in gameManifest.libraries) {
             if (!(GameManifest.Rule.checkRules(libItem.rules) && !libItem.isNative)) continue
             val path = libItem.progressLibrary() ?: continue
             with(libSortFix) {
-                libs.insertLib(libItem, getLibrariesHome(version.getGameHome()) + "/" + path)
+                libs.insertLib(libItem, librariesHome + "/" + path)
             }
         }
 
@@ -547,10 +548,7 @@ class LaunchArgs(
 
         var path = artifactToPath(this)
 
-        val versionSegment = name.split(":").getOrNull(2) ?: return path
-        val versionParts = versionSegment.split(".")
-
-        getLibraryReplacement(name, versionParts)?.let { replacement ->
+        getLibraryReplacement(name)?.let { replacement ->
             Logger.debug(TAG, "Library ${this.name} has been changed to version ${replacement.newName.split(":").last()}")
             path = replacement.newPath
         }

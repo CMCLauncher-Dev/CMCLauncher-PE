@@ -95,10 +95,10 @@ fun processLibraries(libraries: () -> List<GameManifest.Library>) {
     libraries().forEach { library ->
         if (library.filterLibrary()) return@forEach
 
-        val versionSegment = library.name.split(":").getOrNull(2) ?: return
-        val versionParts = versionSegment.split(".")
-
-        getLibraryReplacement(library.name, versionParts)?.let { replacement ->
+        val name = library.name
+        val firstSeparator = name.indexOf(':')
+        if (firstSeparator < 0 || name.indexOf(':', firstSeparator + 1) < 0) return
+        getLibraryReplacement(name)?.let { replacement ->
             Logger.debug(TAG, "Library ${library.name} has been changed to version ${replacement.newName.split(":").last()}")
             updateLibrary(library, replacement)
         }

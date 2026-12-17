@@ -11,7 +11,17 @@ data class LibraryReplacement(
     val newSize: Long = -1L
 )
 
-fun getLibraryReplacement(libraryName: String, versionParts: List<String>): LibraryReplacement? {
+fun getLibraryReplacement(libraryName: String): LibraryReplacement? {
+    if (!libraryName.startsWith("net.java.dev.jna:jna:") &&
+        !libraryName.startsWith("com.github.oshi:oshi-core:") &&
+        !libraryName.startsWith("org.ow2.asm:asm-all:")
+    ) return null
+
+    val versionSegment = libraryName.split(':', limit = 4)[2]
+    return getLibraryReplacement(libraryName, versionSegment.split('.', limit = 3))
+}
+
+private fun getLibraryReplacement(libraryName: String, versionParts: List<String>): LibraryReplacement? {
     val major = versionParts.getOrNull(0)?.toIntOrNull() ?: 0
     val minor = versionParts.getOrNull(1)?.toIntOrNull() ?: 0
 
