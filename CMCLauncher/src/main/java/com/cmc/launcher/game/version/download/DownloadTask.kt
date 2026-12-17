@@ -1,10 +1,8 @@
 package com.cmc.launcher.game.version.download
 
-import com.cmc.launcher.game.download.engine.BatchDownloader
 import com.cmc.launcher.game.download.engine.DownloadRequest
 import com.cmc.launcher.utils.file.check7z
 import com.cmc.launcher.utils.file.checkZip
-import com.cmc.launcher.utils.file.compareSHA1
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.io.FileUtils
@@ -41,7 +39,7 @@ class DownloadTask(
         }
     }
 
-    fun existingFileValid(): Boolean {
+    internal fun existingFileValid(sha1Verifier: ExistingFileSha1): Boolean {
         val file = targetFile
         if (!file.exists()) return false
         if (!verifyIntegrity) return true
@@ -52,7 +50,7 @@ class DownloadTask(
             return archiveOrPlainValid(file)
         }
 
-        if (compareSHA1(file, sha1)) return true
+        if (sha1Verifier.matches(file, sha1)) return true
         FileUtils.deleteQuietly(file)
         return false
     }

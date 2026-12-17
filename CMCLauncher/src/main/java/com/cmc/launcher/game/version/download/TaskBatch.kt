@@ -4,7 +4,7 @@ import com.cmc.launcher.coroutine.Task
 import com.cmc.launcher.context.GlobalContext
 import com.cmc.launcher.game.download.engine.BatchDownloader
 import com.cmc.launcher.game.download.engine.BatchProgress
-import com.cmc.launcher.game.download.engine.partitionFiles
+import com.cmc.launcher.game.download.engine.partitionFilesWithWorker
 import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.utils.logging.Logger
 import com.cmc.launcher.utils.network.isUsingMobileData
@@ -81,7 +81,11 @@ suspend fun Task.runBatchDownloads(
 private suspend fun verifyExistingFilesConcurrently(
     tasks: List<DownloadTask>
 ): Pair<List<DownloadTask>, List<DownloadTask>> =
-    partitionFiles(tasks, LOCAL_VERIFY_PARALLELISM) { it.existingFileValid() }
+    partitionFilesWithWorker(tasks, LOCAL_VERIFY_PARALLELISM) {
+        val sha1Verifier = ExistingFileSha1()
+        val verify: (DownloadTask) -> Boolean = { it.existingFileValid(sha1Verifier) }
+        verify
+    }
 
 private fun progressFor(snapshot: BatchProgress, sizesFullyKnown: Boolean, hasFileCount: Boolean): Float = when {
     sizesFullyKnown && snapshot.totalBytes > 0 ->
