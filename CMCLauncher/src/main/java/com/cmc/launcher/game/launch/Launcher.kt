@@ -560,14 +560,19 @@ abstract class Launcher(
      * Recursively finds all .so library files under the given directory.
      */
     private fun locateLibs(path: File): List<File> {
-        val children = path.listFiles() ?: return emptyList()
-        return children.flatMap { file ->
-            when {
-                file.isFile && file.name.endsWith(".so") -> listOf(file)
-                file.isDirectory -> locateLibs(file)
-                else -> emptyList()
+        val libraries = ArrayList<File>()
+        fun collect(directory: File) {
+            val children = directory.listFiles() ?: return
+            for (file in children) {
+                if (file.name.endsWith(".so") && file.isFile) {
+                    libraries.add(file)
+                } else if (file.isDirectory) {
+                    collect(file)
+                }
             }
         }
+        collect(path)
+        return libraries
     }
 
     /**
