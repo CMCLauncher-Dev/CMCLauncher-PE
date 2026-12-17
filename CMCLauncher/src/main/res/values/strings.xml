@@ -831,6 +831,7 @@
     <!-- Summary in the Vulkan check dialog; %s is the oldest Minecraft version that runs with Vulkan -->
     <string name="game_vulkan_check_supp">Your device can run Minecraft %s and later with Vulkan</string>
     <!-- Label before the supported Minecraft version range of a renderer or plugin in the settings -->
+    <string name="renderer_version_device_recommendation">Suggested OpenGL renderer for this device: %1$s</string>
     <string name="renderer_version_support">MC Version Support:</string>
     <!-- Warning dialog on game launch; %s is the renderer name, which does not support this game version -->
     <string name="renderer_version_unsupported_warning">The current renderer %s does not support this game version. Continuing to use it may cause rendering errors or crashes! Are you sure you want to proceed?</string>

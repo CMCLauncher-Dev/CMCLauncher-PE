@@ -60,6 +60,7 @@ import com.cmc.launcher.game.plugin.renderer.RendererPluginManager
 import com.cmc.launcher.game.renderer.RendererInterface
 import com.cmc.launcher.game.renderer.Renderers
 import com.cmc.launcher.game.renderer.isSfpewConfiguredFor
+import com.cmc.launcher.game.version.installed.GraphicsApi
 import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.mod.LaunchModScan
 import com.cmc.launcher.game.version.installed.hasVulkanBackend
@@ -290,7 +291,9 @@ fun LaunchGameOperation(
 
                 val mcVer = versionInfo.minecraftVersion
 
-                if (!version.hasVulkanBackend() || !ensureVulkanSupported(version)) {
+                val supportedVulkan = version.getGraphicsApi() != GraphicsApi.OPENGL &&
+                    version.hasVulkanBackend() && ensureVulkanSupported(version)
+                if (!supportedVulkan) {
                     val supportedMin = currentRenderer.getMinMCVersion()?.let { verStr ->
                         !isSfpewConfiguredFor(currentRenderer, version) && mcVer.isLowerVer(verStr)
                     } ?: false

@@ -29,6 +29,7 @@ import com.cmc.launcher.game.renderer.Renderers
 import com.cmc.launcher.game.renderer.getSfpewLibraryPath
 import com.cmc.launcher.game.renderer.isSfpewEnabledFor
 import com.cmc.launcher.game.renderer.prepareRendererLaunchConfig
+import com.cmc.launcher.game.renderer.reportedGlesMajor
 import com.cmc.launcher.game.support.touch_controller.ControllerProxy
 import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.versioninfo.models.GameManifest
@@ -187,9 +188,7 @@ class GameLauncher(
     override suspend fun launch(screenSize: IntSize): Int {
         LaunchTiming.resume(launchStartedAtMs)
         LaunchTiming.mark("game_begin")
-        if (!Renderers.isCurrentRendererValid()) {
-            Renderers.setCurrentRenderer(version.getRenderer())
-        }
+        Renderers.setCurrentRenderer(version.getRenderer())
         val (prepared, rendererConfig) = coroutineScope {
             val rendererJob = async(Dispatchers.IO) {
                 (Renderers.getCurrentRenderer() as? ConfigurableRenderer)?.let { renderer ->
@@ -325,7 +324,7 @@ class GameLauncher(
             }
         }
         if (Renderers.isCurrentRendererValid()) {
-            setRendererEnv(envMap, version, configuredRenderer)
+            setRendererEnv(envMap, activity, version, configuredRenderer)
         }
         envMap["ZALITH_VERSION_CODE"] = BuildConfig.VERSION_CODE.toString()
 
@@ -726,6 +725,7 @@ private fun checkAndUsedJSPH(envMap: MutableMap<String, String>, runtime: Runtim
  */
 private fun setRendererEnv(
     envMap: MutableMap<String, String>,
+    activity: Activity,
     version: Version,
     configuredRenderer: RendererLaunchConfig?,
 ) {
@@ -796,7 +796,9 @@ private fun setRendererEnv(
     if (renderer.mesaBased) {
 
         envMap["LIB_MESA_NAME"] = getRendererLibrary() ?: "null"
-        envMap["MESA_GLSL_CACHE_DIR"] = PathManager.DIR_CACHE.absolutePath
+        val shaderCacheRoot = PathManager.DIR_CACHE.absolutePath
+        envMap["MESA_SHADER_CACHE_DIR"] = shaderCacheRoot
+        envMap["MESA_GLSL_CACHE_DIR"] = shaderCacheRoot
     }
 
     // zink 驱动覆盖：用于在缺少原生 GL 驱动时通过 zink（LLVMpipe）渲染
@@ -817,7 +819,7 @@ private fun setRendererEnv(
         if (declared != null) {
             envMap["LIBGL_ES"] = if (declared < 3) "2" else declared.toString()
         } else {
-            val glesMajor = getDetectedVersion()
+            val glesMajor = reportedGlesMajor(activity) ?: getDetectedVersion()
             Logger.info(TAG, "GLES version detected: $glesMajor")
 
             envMap["LIBGL_ES"] = if (glesMajor < 3) {
@@ -867,18 +869,8 @@ private fun getGameRendererLibrary(version: Version, configuredRenderer: Rendere
  *
  * Check whether the EGL extension string contains the given extension name (whole-word match, space-separated).
  */
-private fun hasExtension(extensions: String, name: String): Boolean {
-    var start = extensions.indexOf(name)
-    while (start >= 0) {
-
-        val end = start + name.length
-        if (end == extensions.length || extensions[end] == ' ') {
-            return true
-        }
-        start = extensions.indexOf(name, end)
-    }
-    return false
-}
+private fun hasExtension(extensions: String?, name: String): Boolean =
+    extensions?.splitToSequence(' ')?.any { it == name } == true
 
 // EGL 可渲染类型位标志（OpenGL ES 1/2/3）
 // EGL renderable type bit flags (OpenGL ES 1/2/3)
@@ -934,7 +926,7 @@ private fun detectGlesVersion(): Int {
                             )
                         ) {
                             if (checkES3 && ((value[0] and EGL_OPENGL_ES3_BIT_KHR) == EGL_OPENGL_ES3_BIT_KHR)) {
-                                if (highestEsVersion < 3) highestEsVersion = 3
+                                return 3
                             } else if ((value[0] and EGL_OPENGL_ES2_BIT) == EGL_OPENGL_ES2_BIT) {
                                 if (highestEsVersion < 2) highestEsVersion = 2
                             } else if ((value[0] and EGL_OPENGL_ES_BIT) == EGL_OPENGL_ES_BIT) {

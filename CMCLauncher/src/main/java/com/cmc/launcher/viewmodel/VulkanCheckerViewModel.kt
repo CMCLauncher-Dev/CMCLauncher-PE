@@ -1,5 +1,6 @@
 package com.cmc.launcher.viewmodel
 
+import android.os.Build
 import androidx.annotation.Keep
 import androidx.lifecycle.ViewModel
 import com.cmc.launcher.game.plugin.driver.Driver
@@ -38,6 +39,7 @@ data class VulkanCheckRecord(
 
     val supportedRanges: List<Range> = emptyList(),
     val version: Int = 0,
+    val buildFingerprint: String? = null,
 ) {
     @Keep
     data class Range(
@@ -95,7 +97,8 @@ class VulkanCheckerViewModel: ViewModel() {
                         ?.filter { it.supported }
                         ?.map { VulkanCheckRecord.Range(since = it.since, until = it.until) }
                         ?: emptyList(),
-                    version = VulkanRequirements.VULKAN_REQUIREMENTS_VERSION
+                    version = VulkanRequirements.VULKAN_REQUIREMENTS_VERSION,
+                    buildFingerprint = Build.FINGERPRINT
                 )
             )
             capabilities to useTurnip
@@ -108,18 +111,19 @@ class VulkanCheckerViewModel: ViewModel() {
         val mcVersion = version.getVersionInfo()?.minecraftVersion?.let(::normalizeMcVersion)
         val path = driverPath(useTurnip, driver)
 
-        loadRecord()?.takeIf { last ->
+        val matchesCurrentDriver: (VulkanCheckRecord) -> Boolean = { record ->
+            record.version == VulkanRequirements.VULKAN_REQUIREMENTS_VERSION &&
+                record.buildFingerprint == Build.FINGERPRINT &&
+                record.useTurnip == useTurnip &&
+                record.driverPath == path
+        }
 
-            last.version == VulkanRequirements.VULKAN_REQUIREMENTS_VERSION &&
-
-            last.useTurnip == useTurnip && last.driverPath == path
-        }?.let {
-
-            return mcVersion != null && it.isSupported(mcVersion)
+        loadRecord()?.takeIf(matchesCurrentDriver)?.let { record ->
+            return mcVersion != null && record.isSupported(mcVersion)
         }
 
         waitForVulkanChecker(version)
-        val record = loadRecord() ?: return false
+        val record = loadRecord()?.takeIf(matchesCurrentDriver) ?: return false
         return mcVersion != null && record.isSupported(mcVersion)
     }
 

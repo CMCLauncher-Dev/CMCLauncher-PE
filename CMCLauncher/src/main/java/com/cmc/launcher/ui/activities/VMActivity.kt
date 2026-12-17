@@ -111,6 +111,7 @@ import com.cmc.launcher.ui.screens.game.elements.OpenFolderLayer
 import com.cmc.launcher.ui.screens.game.elements.OpenFolderOperation
 import com.cmc.launcher.ui.theme.CMCLauncherTheme
 import com.cmc.launcher.ui.toAndroidString
+import com.cmc.launcher.utils.FrameCapturePacer
 import com.cmc.launcher.utils.computeGameDisplayLayout
 import com.cmc.launcher.utils.computeGameRenderSize
 import com.cmc.launcher.utils.device.PhysicalMouseChecker
@@ -352,6 +353,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
 
     private var gameTextureView: TextureView? = null
 
+    private val magnifierPacer = FrameCapturePacer(33L)
     private var magnifierBitmap: Bitmap? = null
     private var magnifierFrame by mutableStateOf<ImageBitmap?>(null)
     private var magnifierFrameVersion by mutableLongStateOf(0L)
@@ -371,17 +373,18 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
         val height = textureView.height
         if (!textureView.isAvailable || width <= 0 || height <= 0) return
 
-        val bitmap = magnifierBitmap
-            ?.takeIf { it.width == width && it.height == height }
-            ?: createBitmap(width, height).also {
-                magnifierBitmap = it
-                magnifierFrame = it.asImageBitmap()
-            }
+        val previous = magnifierBitmap
+        val shouldResize = previous == null || previous.width != width || previous.height != height
+        if (!magnifierPacer.tryCapture(SystemClock.uptimeMillis())) return
+        val bitmap = if (shouldResize) createBitmap(width, height) else checkNotNull(previous)
         val captured = runCatching {
             textureView.getBitmap(bitmap)
         }.getOrNull() ?: return
 
-        if (magnifierFrame == null) magnifierFrame = captured.asImageBitmap()
+        if (magnifierBitmap !== captured || magnifierFrame == null) {
+            magnifierBitmap = captured
+            magnifierFrame = captured.asImageBitmap()
+        }
         magnifierFrameVersion++
     }
 
@@ -608,6 +611,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     }
 
     private var lastWindowSize: IntSize? = null
+    private var lastWindowSizeWasSentToSdl = false
     private var refreshSizeJob: Job? = null
     private var pendingRefreshSize: IntSize? = null
 
@@ -635,15 +639,21 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                 )
             }
         }
-        lastWindowSize = newSize
+        val texture = gameTextureView?.surfaceTexture
+        if (texture == null || newSize.width <= 0 || newSize.height <= 0 ||
+            newSize == lastWindowSize && (!SdlBridge.sdlEnabled || lastWindowSizeWasSentToSdl)
+        ) return@withContext newSize
 
-        gameTextureView?.surfaceTexture?.setDefaultBufferSize(newSize.width, newSize.height)
+        texture.setDefaultBufferSize(newSize.width, newSize.height)
+        lastWindowSize = newSize
         ZLBridgeStates.onWindowChange()
         CallbackBridge.sendUpdateWindowSize(newSize.width, newSize.height)
+        lastWindowSizeWasSentToSdl = false
         if (SdlBridge.sdlEnabled) {
             SDLActivity.getSDLSurface()?.let { surface ->
-                surface.surfaceChanged()
+                surface.surfaceChanged(null, 0, newSize.width, newSize.height)
                 surface.nativeResize(newSize.width, newSize.height)
+                lastWindowSizeWasSentToSdl = true
             }
         }
 
@@ -736,6 +746,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     )
 
     private var gameSurface: Surface? = null
+    private var initialSurfaceJob: Job? = null
 
     private var requestedRefreshRate = 0f
 
@@ -818,6 +829,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
         val nativeSurface = Surface(surface)
         gameSurface = nativeSurface
+        lastWindowSize = null
         applyMaxRefreshRatePolicy()
         SdlBridge.prepareSurface(this, nativeSurface, gameTextureView?.parent as? ViewGroup, surface)
 
@@ -831,18 +843,30 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
             requestRefreshWindowSize(screenSize = referenceScreenSize(fallback = IntSize(width, height)))
             return
         }
-        vmViewModel.isRunning = true
-
         withHandler { mIsSurfaceDestroyed = false }
-        lifecycleScope.launch(Dispatchers.Default) {
-            val screenSize = vmViewModel.screenSizeBridge.awaitData()
+        initialSurfaceJob?.cancel()
+        initialSurfaceJob = lifecycleScope.launch {
+            val screenSize = referenceScreenSize(fallback = vmViewModel.screenSizeBridge.awaitData())
+            if (gameSurface !== nativeSurface || !nativeSurface.isValid) return@launch
             val currentSize = refreshWindowSize(screenSize = screenSize)
+            if (gameSurface !== nativeSurface || !nativeSurface.isValid) return@launch
+
+            val launchSurface = Surface(surface)
+            vmViewModel.isRunning = true
             withHandler {
-                execute(
-                    surface = Surface(surface),
-                    screenSize = currentSize,
-                    scope = lifecycleScope
-                )
+                var handoffToJvmRenderer = false
+                try {
+                    withContext(Dispatchers.Default) {
+                        execute(
+                            surface = launchSurface,
+                            screenSize = currentSize,
+                            scope = lifecycleScope
+                        )
+                        handoffToJvmRenderer = type == HandlerType.JVM
+                    }
+                } finally {
+                    if (!handoffToJvmRenderer) launchSurface.release()
+                }
             }
         }
     }
@@ -853,15 +877,25 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
     }
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-        gameSurface = null
-        val nativeSurface = SDLSurface.getNativeSurface()
+        val nativeSurface = gameSurface
         if (SdlBridge.beginSurfaceDestroy(surface, nativeSurface)) {
+            gameSurface = null
+            lastWindowSize = null
+            if (!vmViewModel.isRunning) initialSurfaceJob?.cancel()
+            refreshSizeJob?.cancel()
+            pendingRefreshSize = null
             if (SdlBridge.sdlEnabled) {
                 SDLActivity.getSDLSurface()?.surfaceDestroyed()
+            } else {
+                SDLSurface.clearNativeSurface()
             }
             SdlBridge.unregisterSurface(nativeSurface)
+            nativeSurface?.release()
+            magnifierBitmap = null
+            magnifierFrame = null
+            magnifierPacer.reset()
+            withHandler { mIsSurfaceDestroyed = true }
         }
-        withHandler { mIsSurfaceDestroyed = true }
         return true
     }
 
@@ -886,6 +920,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
 
             val changed by vmViewModel.onConfigurationChanged.collectAsStateWithLifecycle()
             LaunchedEffect(screenSize, changed) {
+                if (screenSize.width <= 0 || screenSize.height <= 0) return@LaunchedEffect
                 vmViewModel.screenSize = screenSize
                 vmViewModel.screenSizeBridge.provideData(screenSize)
                 if (changed) {
@@ -953,6 +988,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
                 }
             )
             LaunchedEffect(vmViewModel.inputMagnifierState.isVisible) {
+                magnifierPacer.reset()
                 if (vmViewModel.inputMagnifierState.isVisible) captureMagnifierFrame()
             }
         }

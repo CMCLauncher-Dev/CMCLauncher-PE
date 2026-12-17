@@ -56,6 +56,7 @@ data class GameDisplayLayout(
      * First subtract the display area offset, then scale by the render/display size ratio.
      */
     fun mapToGame(position: Offset): Offset {
+        if (displaySize.width <= 0 || displaySize.height <= 0) return Offset.Zero
         val scaleX = renderSize.width / displaySize.width.toFloat()
         val scaleY = renderSize.height / displaySize.height.toFloat()
         return Offset(
@@ -81,6 +82,7 @@ fun computeGameRenderSize(
     customWidth: Int,
     customHeight: Int
 ): IntSize {
+    if (screenSize.width <= 0 || screenSize.height <= 0) return IntSize.Zero
     return if (rule == ResolutionRule.CUSTOM) {
         fun fixCustomSide(value: Int, screenSide: Int): Int {
             val sanitized = value.takeIf { it > 0 } ?: screenSide
@@ -97,8 +99,8 @@ fun computeGameRenderSize(
             else -> percentage / 100f
         }
         IntSize(
-            width = getDisplayFriendlyRes(screenSize.width, scale),
-            height = getDisplayFriendlyRes(screenSize.height, scale)
+            width = getDisplayFriendlyRes(screenSize.width, scale).coerceAtLeast(2),
+            height = getDisplayFriendlyRes(screenSize.height, scale).coerceAtLeast(2)
         )
     }
 }
@@ -159,6 +161,10 @@ fun currentGameDisplayLayout(screenSize: IntSize): GameDisplayLayout {
  * so the rendered content fits the screen proportionally and is centered.
  */
 fun computeGameDisplayLayout(screenSize: IntSize, renderSize: IntSize): GameDisplayLayout {
+    if (screenSize.width <= 0 || screenSize.height <= 0 ||
+        renderSize.width <= 0 || renderSize.height <= 0
+    ) return GameDisplayLayout(renderSize, IntSize.Zero, IntOffset.Zero)
+
     val scale = minOf(
         screenSize.width / renderSize.width.toFloat(),
         screenSize.height / renderSize.height.toFloat()

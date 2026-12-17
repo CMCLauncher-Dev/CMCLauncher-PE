@@ -401,6 +401,7 @@
     <string name="game_vulkan_check_unsupp">您的裝置不支援使用 Vulkan 執行任何 Minecraft 版本</string>
     <string name="game_vulkan_check_supp">您的裝置可以使用 Vulkan 執行 Minecraft %s 及以上版本</string>
     <!--  渲染器  -->
+    <string name="renderer_version_device_recommendation">此裝置建議使用的 OpenGL 渲染器：%1$s</string>
     <string name="renderer_version_support">MC 版本支援：</string>
     <string name="renderer_version_unsupported_warning">目前渲染器 %s 不支援此遊戲版本，繼續使用可能導致渲染錯誤或遊戲崩潰！您確定要忽略風險並繼續嗎？</string>
     <string name="renderer_version_storage_permissions">目前的渲染器 %s 可透過設定檔修改設定，請先為啟動器開啟外部儲存空間權限，否則將無法讀取並載入該渲染器的設定！</string>

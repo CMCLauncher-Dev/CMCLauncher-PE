@@ -46,6 +46,8 @@ import com.cmc.launcher.game.plugin.Plugin
 import com.cmc.launcher.game.plugin.driver.DriverPluginManager
 import com.cmc.launcher.game.renderer.ConfigurableRenderer
 import com.cmc.launcher.game.renderer.Renderers
+import com.cmc.launcher.game.renderer.recommendOpenGlRenderer
+import com.cmc.launcher.game.renderer.reportedGlesMajor
 import com.cmc.launcher.game.support.touch_controller.VibrationHandler
 import com.cmc.launcher.game.version.installed.GraphicsApi
 import com.cmc.launcher.game.version.installed.SettingState
@@ -162,7 +164,7 @@ fun VersionConfigScreen(
                         .padding(horizontal = Space.screenH, vertical = Space.screenV)
                 ) {
                     when (section) {
-                        0 -> VersionConfigs(stateful = stateful)
+                        0 -> VersionConfigs(stateful = stateful, minecraftVersion = version.getVersionInfo()?.minecraftVersion)
                         1 -> GameConfigs(stateful = stateful)
                         else -> SupportConfigs(stateful = stateful, onCheckVulkan = { onCheckVulkan(version) }, showToast = showToast)
                     }
@@ -175,6 +177,7 @@ fun VersionConfigScreen(
 @Composable
 private fun VersionConfigs(
     stateful: StatefulVersionConfig,
+    minecraftVersion: String?,
     modifier: Modifier = Modifier
 ) {
     SettingsCardColumn(
@@ -206,6 +209,10 @@ private fun VersionConfigs(
         )
 
         val renderers = Renderers.getRenderers()
+        val context = LocalContext.current
+        val recommendation = remember(context, minecraftVersion) {
+            recommendOpenGlRenderer(minecraftVersion, reportedGlesMajor(context))
+        }
         val renderersIdList = getIDList(renderers) { IDItem(it.getUniqueIdentifier(), it.getRendererName()) }
         val effectiveRendererId = stateful.renderer.ifEmpty { AllSettings.renderer.state }
         val effectiveRenderer = remember(effectiveRendererId) {
@@ -227,6 +234,9 @@ private fun VersionConfigs(
             currentId = stateful.renderer,
             defaultId = "",
             title = stringResource(R.string.versions_config_renderer),
+            summary = recommendation
+                ?.takeUnless { (stateful.graphicsApi ?: AllSettings.graphicsApi.state) == GraphicsApi.VULKAN }
+                ?.let { stringResource(R.string.renderer_version_device_recommendation, it.getRendererName()) },
             getItemText = { it.title },
             getItemId = { it.id },
             getItemSummary = { item ->
