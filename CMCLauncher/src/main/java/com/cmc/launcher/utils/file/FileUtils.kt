@@ -63,7 +63,7 @@ suspend fun calculateFileSha1(file: File): String = withContext(Dispatchers.IO) 
             digest.update(buffer, 0, bytesRead)
         }
     }
-    digest.digest().joinToString("") { "%02x".format(it) }
+    digest.digest().toHexString()
 }
 
 @SuppressLint("DefaultLocale")
