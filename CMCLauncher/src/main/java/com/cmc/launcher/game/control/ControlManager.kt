@@ -13,13 +13,19 @@ import com.cmc.launcher.path.PathManager
 import com.cmc.launcher.setting.AllSettings
 import com.cmc.launcher.utils.file.readString
 import com.cmc.launcher.utils.logging.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import org.apache.commons.io.FileUtils
@@ -45,7 +51,8 @@ private const val TAG = "ControlManager"
 object ControlManager {
     // IO 协程作用域，用于执行文件读写等耗时操作
     // IO coroutine scope, used for time-consuming file read/write operations
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val refreshMutex = Mutex()
 
     // 布局数据列表（内部可变流）
     // Layout data list (internal mutable flow)
@@ -85,13 +92,14 @@ object ControlManager {
      * then refreshes the layout list.
      */
     fun checkDefaultAndRefresh(context: Context) {
-        scope.launch(Dispatchers.IO) {
-            val files = (PathManager.DIR_CONTROL_LAYOUTS.listFiles() ?: emptyArray())
-                .filter { file ->
-                    file.isFile && file.exists() && file.extension.equals("json", true)
+        val appContext = context.applicationContext
+        scope.launch {
+            refreshMutex.withLock {
+                val directory = PathManager.DIR_CONTROL_LAYOUTS
+                val files = directory.listFiles() ?: return@withLock
+                if (files.none(::isLayoutFile)) {
+                    unpackDefaultControl(appContext)
                 }
-            if (files.isEmpty()) {
-                unpackDefaultControl(context)
             }
             refresh()
         }
@@ -105,49 +113,49 @@ object ControlManager {
      * layout files, sorts them by name and updates [dataList], then validates
      * the settings.
      */
+    @Synchronized
     fun refresh() {
         currentJob?.cancel()
-        currentJob = scope.launch(Dispatchers.IO) {
-            _isRefreshing.update { true }
-
-            _dataList.update { emptyList() }
-            PathManager.DIR_CONTROL_LAYOUTS.listFiles()?.mapNotNull { file ->
-                if (!(file.isFile && file.exists() && file.extension.equals("json", true))) return@mapNotNull null
-
-                var isSupport = true
-                val layout: ControlLayout = try {
-                    loadLayoutFromFile(file)
-                } catch (_: IllegalArgumentException) {
-                    // 布局版本不受支持时，尝试不校验版本加载
-                    // When the layout version is unsupported, try loading without version check
-                    isSupport = false
-                    runCatching {
-                        loadLayoutFromFileUncheck(file)
-                    }.onFailure { e ->
-                        Logger.warning(TAG, "Failed to load control layout! file = $file", e)
-                    }.getOrNull() ?: return@mapNotNull null
-                } catch (e: Exception) {
-                    Logger.warning(TAG, "Failed to load control layout! file = $file", e)
-                    return@mapNotNull null
-                }
-
-                ControlData(
-                    file = file,
-                    controlLayout = ObservableControlLayout(layout),
-                    isSupport = isSupport
-                )
-            }?.let { list ->
-                _dataList.update {
-                    list.sortedBy {
-                        if (it.isSupport) it.controlLayout.info.name.default
-                        else it.file.name
+        currentJob = scope.launch {
+            refreshMutex.withLock {
+                _isRefreshing.value = true
+                try {
+                    val files = PathManager.DIR_CONTROL_LAYOUTS.listFiles() ?: return@withLock
+                    val layouts = files.mapNotNull { file ->
+                        currentCoroutineContext().ensureActive()
+                        if (isLayoutFile(file)) loadControl(file) else null
+                    }.sortedBy {
+                        if (it.isSupport) it.controlLayout.info.name.default else it.file.name
                     }
+                    currentCoroutineContext().ensureActive()
+                    _dataList.value = layouts
+                    checkSettings()
+                } finally {
+                    _isRefreshing.value = false
                 }
             }
-            checkSettings()
-
-            _isRefreshing.update { false }
         }
+    }
+
+    private fun isLayoutFile(file: File): Boolean =
+        file.isFile && file.extension.equals("json", true)
+
+    private fun loadControl(file: File): ControlData? {
+        var isSupport = true
+        val layout: ControlLayout = try {
+            loadLayoutFromFile(file)
+        } catch (_: IllegalArgumentException) {
+            isSupport = false
+            runCatching {
+                loadLayoutFromFileUncheck(file)
+            }.onFailure { error ->
+                Logger.warning(TAG, "Failed to load control layout! file = $file", error)
+            }.getOrNull() ?: return null
+        } catch (error: Exception) {
+            Logger.warning(TAG, "Failed to load control layout! file = $file", error)
+            return null
+        }
+        return ControlData(file, ObservableControlLayout(layout), isSupport)
     }
 
     /**
@@ -176,9 +184,7 @@ object ControlManager {
      *
      * Unpacks the built-in default layout file into the layout directory.
      */
-    private suspend fun unpackDefaultControl(
-        context: Context
-    ) = withContext(Dispatchers.IO) {
+    private fun unpackDefaultControl(context: Context) {
         try {
             val file = getNewRandomFile()
             context.copyAssetFile(fileName = "default_layout.json", output = file, overwrite = false)
@@ -260,6 +266,9 @@ object ControlManager {
                 layout.saveToFile(file)
             }
             onFinished()
+        } catch (error: CancellationException) {
+            FileUtils.deleteQuietly(file)
+            throw error
         } catch (e: SerializationException) {
             FileUtils.deleteQuietly(file)
             onSerializationError(e)

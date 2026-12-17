@@ -4,9 +4,12 @@ import com.cmc.launcher.game.path.getGameHome
 import com.cmc.launcher.game.path.getVersionsHome
 import com.cmc.launcher.game.version.installed.utils.parseJsonToVersionInfo
 import com.cmc.launcher.utils.logging.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,12 +20,14 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.apache.commons.io.FileUtils
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 
 private const val TAG = "VersionsManager"
 
 object VersionsManager {
-    private val scope = CoroutineScope(Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private val listeners: MutableList<suspend () -> Unit> = CopyOnWriteArrayList()
 
@@ -44,6 +49,7 @@ object VersionsManager {
     private val _currentVersion = MutableStateFlow<Version?>(null)
     val currentVersion = _currentVersion.asStateFlow()
 
+    @Volatile
     private var currentJob: Job? = null
 
     private val _isRefreshing = MutableStateFlow(false)
@@ -57,19 +63,19 @@ object VersionsManager {
         else folder.exists()
     }
 
+    @Synchronized
     fun refresh(tag: String, trySetVersion: String? = null) {
         currentJob?.cancel()
-        currentJob = scope.launch {
+        val refresh = scope.launch(start = CoroutineStart.LAZY) {
             mutex.withLock {
                 _isRefreshing.update { true }
                 try {
                     Logger.debug(TAG, "Initiated by $tag: starting to refresh the version list.")
                     val gameHome = getGameHome()
-                    if (trySetVersion != null) {
-                        saveCurrentVersion(trySetVersion, refresh = false)
-                        Logger.debug(TAG, "Has attempted to save the current version: $trySetVersion")
+                    if (_versions.value.firstOrNull()?.getGameHome()?.let { it != gameHome } == true) {
+                        _versions.value = emptyList()
+                        _currentVersion.value = null
                     }
-                    _versions.update { emptyList() }
                     val newVersions = mutableListOf<Version>()
                     File(getVersionsHome(gameHome)).listFiles()?.forEach { versionFile ->
                         // 旧任务被取消后要尽快退出目录扫描，避免和新任务抢同一把锁。
@@ -81,13 +87,26 @@ object VersionsManager {
                             newVersions.add(it)
                         }
                     }
-                    _versions.update { newVersions.sortedWith(VersionComparator) }
-                    gameInfo = refreshCurrentInfo(gameHome)
+                    val sorted = newVersions.sortedWith(VersionComparator)
+                    val info = refreshCurrentInfo(gameHome)
+                    currentCoroutineContext().ensureActive()
+                    if (gameHome != getGameHome()) return@withLock
+                    if (trySetVersion != null && sorted.getVersion(trySetVersion) != null) {
+                        info.version = trySetVersion
+                        info.saveCurrentInfo(gameHome)
+                    }
+                    gameInfo = info
+                    _versions.value = sorted
                     Logger.debug(TAG, "Version list refreshed, refreshing the current version now.")
                     refreshCurrentVersion()
                     listeners.forEach { listener ->
-                        runCatching { listener() }.onFailure { e ->
-                            Logger.error(TAG, "A version refresh listener threw an exception.", e)
+                        currentCoroutineContext().ensureActive()
+                        try {
+                            listener()
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            Logger.error(TAG, "A version refresh listener threw an exception.", error)
                         }
                     }
                     VersionViewModelStores.clearStale(newVersions)
@@ -98,13 +117,21 @@ object VersionsManager {
                 }
             }
         }
+        currentJob = refresh
+        refresh.start()
     }
 
     suspend fun waitForRefresh() {
-        mutex.withLock {}
+        do {
+            val refresh = currentJob ?: return
+            refresh.join()
+        } while (refresh !== currentJob)
     }
 
     private fun processVersionFile(gameHome: String, versionFile: File): Version? {
+        if (versionFile.name.startsWith(".cmc-copy-") &&
+            !File(versionFile, "${versionFile.name}.json").isFile
+        ) return null
         val version = loadVersion(gameHome, versionFile.name) ?: return null
         Logger.info(TAG,
             "Identified and added version: ${version.getVersionName()}, " +
@@ -205,31 +232,15 @@ object VersionsManager {
         name: String,
         refresh: Boolean = true
     ) {
-        val currentVersionName = _currentVersion.value?.getVersionName()
+        if (name == version.getVersionName()) return
 
-        val saveToCurrent = version.getVersionName() == currentVersionName
+        val home = version.getGameHome()
+        val saveToCurrent = home == getGameHome() &&
+            version.getVersionName() == _currentVersion.value?.getVersionName()
 
-        val versionFolder = version.getVersionPath()
-        val renameFolder = File(version.getVersionsFolder(), name)
+        VersionDirectoryOperations.rename(version.getVersionPath(), name)
 
-        FileUtils.deleteQuietly(renameFolder)
-
-        val originalName = versionFolder.name
-
-        versionFolder.renameTo(renameFolder)
-
-        val versionJsonFile = File(renameFolder, "$originalName.json")
-        val versionJarFile = File(renameFolder, "$originalName.jar")
-        val renameJsonFile = File(renameFolder, "$name.json")
-        val renameJarFile = File(renameFolder, "$name.jar")
-
-        versionJsonFile.renameTo(renameJsonFile)
-        versionJarFile.renameTo(renameJarFile)
-
-        FileUtils.deleteQuietly(versionFolder)
-
-        if (saveToCurrent) {
-
+        if (saveToCurrent && home == getGameHome()) {
             saveCurrentVersion(name, refresh = false)
         }
 
@@ -237,38 +248,34 @@ object VersionsManager {
     }
 
     fun copyVersion(version: Version, name: String, copyAllFile: Boolean) {
-        val versionsFolder = version.getVersionsFolder()
-        val newVersion = File(versionsFolder, name)
-
+        val source = version.getVersionPath()
+        val target = VersionDirectoryOperations.destination(source, name)
+        if (VersionDirectoryOperations.isOccupied(target)) throw FileAlreadyExistsException(target.path)
+        require(source.isDirectory) { "Version folder does not exist: $source" }
+        val staging = Files.createTempDirectory(target.parentFile!!.toPath(), ".cmc-copy-").toFile()
         val originalName = version.getVersionName()
 
-        val newJsonFile = File(newVersion, "$name.json")
-        val newJarFile = File(newVersion, "$name.jar")
+        var committed = false
+        try {
+            if (copyAllFile) {
+                FileUtils.copyDirectory(source, staging)
+                VersionDirectoryOperations.renamePayload(staging, originalName, name)
+            } else {
+                for (extension in listOf("json", "jar")) {
+                    val original = File(source, "$originalName.$extension")
+                    if (original.isFile) original.copyTo(File(staging, "$name.$extension"))
+                }
+            }
 
-        val originalVersionFolder = version.getVersionPath()
-        if (copyAllFile) {
-
-            FileUtils.copyDirectory(originalVersionFolder, newVersion)
-
-            val jsonFile = File(newVersion, "$originalName.json")
-            val jarFile = File(newVersion, "$originalName.jar")
-            if (jsonFile.exists()) jsonFile.renameTo(newJsonFile)
-            if (jarFile.exists()) jarFile.renameTo(newJarFile)
-        } else {
-
-            val originalJsonFile = File(originalVersionFolder, "$originalName.json")
-            val originalJarFile = File(originalVersionFolder, "$originalName.jar")
-            newVersion.mkdirs()
-
-            if (originalJsonFile.exists()) originalJsonFile.copyTo(newJsonFile)
-
-            if (originalJarFile.exists()) originalJarFile.copyTo(newJarFile)
-        }
-
-        version.getVersionConfig().copy().let { config ->
-            config.setVersionPath(newVersion)
-            config.isolationType = SettingState.ENABLE
-            config.saveWithThrowable()
+            version.getVersionConfig().copy().let { config ->
+                config.setVersionPath(staging)
+                config.isolationType = SettingState.ENABLE
+                config.saveWithThrowable()
+            }
+            Files.move(staging.toPath(), target.toPath())
+            committed = true
+        } finally {
+            if (!committed) FileUtils.deleteQuietly(staging)
         }
 
         refresh("VersionsManager.copyVersion")

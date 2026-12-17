@@ -61,8 +61,10 @@ import com.cmc.launcher.ui.theme.cardColor
 import com.cmc.launcher.ui.theme.onCardColor
 import com.cmc.launcher.utils.logging.Logger
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import java.io.File
 import java.net.ConnectException
@@ -145,7 +147,17 @@ class ModifyVersionViewModel : ViewModel() {
                         val gameHome = version.getGameHome()
                         val isNameChanged = payload.newVersionName != payload.currentVersionName
                         if (isNameChanged) {
-                            VersionsManager.renameVersion(version, payload.newVersionName, false)
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    VersionsManager.renameVersion(version, payload.newVersionName, false)
+                                }
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                VersionsManager.refresh("[ModifyVersion] rename failed")
+                                installOperation = ModifyOperation.Error(error)
+                                return@launch
+                            }
                         }
 
                         if (isNameChanged) {
