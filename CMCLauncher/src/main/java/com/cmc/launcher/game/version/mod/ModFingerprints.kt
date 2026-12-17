@@ -22,27 +22,31 @@ class ModFingerprints(
 )
 
 private object ModFingerprintMemoryCache {
-    private class Entry(
-        val fingerprints: ModFingerprints,
-        val lastModified: Long,
-        val length: Long
-    )
+    private val cache = ConcurrentHashMap<String, PreparedModFingerprints>()
 
-    private val cache = ConcurrentHashMap<String, Entry>()
+    fun get(file: File, lastModified: Long, length: Long): PreparedModFingerprints? =
+        cache[file.absolutePath]?.takeIf { it.lastModified == lastModified && it.length == length }
 
-    fun get(file: File): ModFingerprints? {
-        return cache[file.absolutePath]
-            ?.takeIf { it.lastModified == file.lastModified() && it.length == file.length() }
-            ?.fingerprints
-    }
-
-    fun put(file: File, fingerprints: ModFingerprints) {
-        cache[file.absolutePath] = Entry(fingerprints, file.lastModified(), file.length())
+    fun put(file: File, value: PreparedModFingerprints) {
+        cache[file.absolutePath] = value
     }
 }
 
-suspend fun computeModFingerprints(file: File): ModFingerprints = withContext(Dispatchers.IO) {
-    ModFingerprintMemoryCache.get(file)?.let { return@withContext it }
+suspend fun computeModFingerprints(file: File): ModFingerprints =
+    withContext(Dispatchers.IO) { completeModFingerprints(file, prepareModFingerprints(file)) }
+
+internal data class PreparedModFingerprints(
+    val sha1: String,
+    val filteredLength: Int,
+    val lastModified: Long,
+    val length: Long,
+    val cached: ModFingerprints? = null,
+)
+
+internal suspend fun prepareModFingerprints(file: File): PreparedModFingerprints {
+    val lastModified = file.lastModified()
+    val length = file.length()
+    ModFingerprintMemoryCache.get(file, lastModified, length)?.let { return it }
 
     val context = currentCoroutineContext()
     val digest = MessageDigest.getInstance("SHA-1")
@@ -60,14 +64,41 @@ suspend fun computeModFingerprints(file: File): ModFingerprints = withContext(Di
         }
     }
 
-    val sha1 = digest.digest().joinToString("") { "%02x".format(it) }
+    val bytes = digest.digest()
+    val hex = "0123456789abcdef"
+    val sha1 = buildString(bytes.size * 2) {
+        for (byte in bytes) {
+            val value = byte.toInt() and 0xff
+            append(hex[value ushr 4])
+            append(hex[value and 15])
+        }
+    }
+    check(file.lastModified() == lastModified && file.length() == length) {
+        "Mod changed while checking its fingerprint: ${file.name}"
+    }
+    return PreparedModFingerprints(sha1, filteredLength, lastModified, length).also {
+        ModFingerprintMemoryCache.put(file, it)
+    }
+}
+
+internal suspend fun completeModFingerprints(
+    file: File,
+    prepared: PreparedModFingerprints,
+): ModFingerprints {
+    check(file.lastModified() == prepared.lastModified && file.length() == prepared.length) {
+        "Mod changed while checking its fingerprint: ${file.name}"
+    }
+    prepared.cached?.let { return it }
     val murmur2 = MurmurHash2Incremental.computeHash(
         file = file,
         byteToSkip = CURSEFORGE_FINGERPRINT_SKIP_BYTES,
-        filteredLength = filteredLength
+        filteredLength = prepared.filteredLength
     )
 
-    ModFingerprints(sha1 = sha1, murmur2 = murmur2).also {
-        ModFingerprintMemoryCache.put(file, it)
+    return ModFingerprints(sha1 = prepared.sha1, murmur2 = murmur2).also {
+        check(file.lastModified() == prepared.lastModified && file.length() == prepared.length) {
+            "Mod changed while checking its fingerprint: ${file.name}"
+        }
+        ModFingerprintMemoryCache.put(file, prepared.copy(cached = it))
     }
 }

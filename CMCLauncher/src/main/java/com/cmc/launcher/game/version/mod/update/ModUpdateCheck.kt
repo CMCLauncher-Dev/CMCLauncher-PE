@@ -11,10 +11,11 @@ import com.cmc.launcher.game.download.addon.platform.getCFFilesByFingerprints
 import com.cmc.launcher.game.download.addon.platform.getModrinthVersBySha1
 import com.cmc.launcher.game.download.addon.platform.getVersions
 import com.cmc.launcher.game.download.addon.platform.modrinth.models.ModrinthVersion
-import com.cmc.launcher.game.version.mod.ModFingerprints
+import com.cmc.launcher.game.version.mod.PreparedModFingerprints
 import com.cmc.launcher.game.version.mod.ModProject
 import com.cmc.launcher.game.version.mod.RemoteMod
-import com.cmc.launcher.game.version.mod.computeModFingerprints
+import com.cmc.launcher.game.version.mod.prepareModFingerprints
+import com.cmc.launcher.game.version.mod.completeModFingerprints
 import com.cmc.launcher.utils.logging.Logger
 import com.cmc.launcher.utils.string.parseInstantOrNull
 import kotlinx.coroutines.CancellationException
@@ -36,7 +37,7 @@ data class ModUpdateCheckResult(
     val incomplete: Boolean,
 )
 
-private data class LocalCandidate(val mod: RemoteMod, val fingerprints: ModFingerprints)
+private data class LocalCandidate(val mod: RemoteMod, val fingerprints: PreparedModFingerprints)
 private data class ProjectKey(val platform: Platform, val id: String)
 
 suspend fun checkModUpdates(
@@ -63,7 +64,7 @@ suspend fun checkModUpdates(
     val files = mods.filter { it.localMod.checkRemote }.distinctBy { it.localMod.file.absolutePath }
     val localCandidates = coroutineScope {
         files.map { mod ->
-            async { attempt { LocalCandidate(mod, computeModFingerprints(mod.localMod.file)) } }
+            async { attempt { LocalCandidate(mod, prepareModFingerprints(mod.localMod.file)) } }
         }.awaitAll().filterNotNull()
     }
     val hashes = localCandidates.map { it.fingerprints.sha1 }.distinct()
@@ -72,9 +73,19 @@ suspend fun checkModUpdates(
             async { attempt { getModrinthVersBySha1(batch) }.orEmpty() }
         }.awaitAll().flatMap { it.entries }.associate { it.key to it.value }
     }
-    val fingerprints = localCandidates.filter { local ->
+    val curseForgeCandidates = localCandidates.filter { local ->
         !local.fingerprints.sha1.equals(modrinth[local.fingerprints.sha1]?.updateArtifactSha1(), true)
-    }.map { it.fingerprints.murmur2 }.distinct()
+    }
+    val fallbackFingerprints = coroutineScope {
+        curseForgeCandidates.map { local ->
+            async {
+                attempt {
+                    local to completeModFingerprints(local.mod.localMod.file, local.fingerprints).murmur2
+                }
+            }
+        }.awaitAll().filterNotNull().toMap()
+    }
+    val fingerprints = fallbackFingerprints.values.distinct()
     val curseforge = coroutineScope {
         fingerprints.chunked(FINGERPRINT_BATCH_SIZE).map { batch ->
             async { attempt { getCFFilesByFingerprints(batch) }.orEmpty() }
@@ -83,7 +94,7 @@ suspend fun checkModUpdates(
     val matched = localCandidates.mapNotNull { local ->
         val sha1 = local.fingerprints.sha1
         val mr = modrinth[sha1]?.takeIf { sha1.equals(it.updateArtifactSha1(), true) }
-        val cf = curseforge[local.fingerprints.murmur2]?.takeIf { sha1.equals(it.getSHA1(), true) }
+        val cf = fallbackFingerprints[local]?.let(curseforge::get)?.takeIf { sha1.equals(it.getSHA1(), true) }
         val installed = mr ?: cf ?: return@mapNotNull null
         local to installed
     }.groupBy { (_, installed) ->
