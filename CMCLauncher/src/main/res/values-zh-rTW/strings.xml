@@ -1354,4 +1354,14 @@
     <string name="control_manage_import">匯入控制版面</string>
     <string name="unpack_screen_jre_downloading">正在下載執行環境檔案 %1$d/%2$d</string>
     <string name="unpack_screen_jre_downloading_progress">正在下載執行環境… %1$d%%</string>
+    <string name="mods_update_checking">正在檢查模組更新…</string>
+    <string name="mods_update_partial">檢查未完成 · 已找到 %1$d 項更新</string>
+    <string name="mods_update_check_unrecognized">找到 %1$d 項更新 · %2$d 個模組未識別</string>
+    <string name="mods_update_none_found">未找到相容的更新</string>
+    <string name="mods_update_available_count">有 %d 個模組可更新</string>
+    <string name="mods_update_available_version">有可用更新：%s</string>
+    <string name="mods_update_version_change">%1$s: %2$s → %3$s</string>
+    <string name="mods_update_dependency_warning">啟動遊戲前請檢查模組相依性。</string>
+    <string name="mods_update_success_count">已更新 %d 個模組</string>
+    <string name="mods_update_selected_count">檢視已選取的更新（%d）</string>
 </resources>

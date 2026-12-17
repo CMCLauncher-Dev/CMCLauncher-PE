@@ -1,44 +1,18 @@
 package com.cmc.launcher.ui.screens.content.versions.elements
 
 import android.content.Context
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import com.cmc.launcher.ui.components.StaticDialog as Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.gson.JsonSyntaxException
 import com.cmc.launcher.R
@@ -50,22 +24,16 @@ import com.cmc.launcher.game.version.mod.LocalMod
 import com.cmc.launcher.game.version.mod.RemoteMod
 import com.cmc.launcher.game.version.mod.isEnabled
 import com.cmc.launcher.game.version.mod.update.ModUpdater
-import com.cmc.launcher.game.version.mod.update.SelectableModManifest
+import com.cmc.launcher.game.version.mod.update.ModManifest
 import com.cmc.launcher.ui.components.MarqueeText
 import com.cmc.launcher.ui.components.ProgressDialog
 import com.cmc.launcher.ui.components.SimpleAlertDialog
 import com.cmc.launcher.ui.components.fadeEdge
-import com.cmc.launcher.ui.components.rememberDialogMaxHeight
 import com.cmc.launcher.ui.components.verticalScrollWithBar
-import com.cmc.launcher.ui.screens.content.download.addon.elements.AddonIcon
 import com.cmc.launcher.ui.screens.content.elements.TitleTaskFlowDialog
 import com.cmc.launcher.ui.screens.content.versions.elements.ModStateFilter.All
 import com.cmc.launcher.ui.screens.content.versions.elements.ModStateFilter.Disabled
 import com.cmc.launcher.ui.screens.content.versions.elements.ModStateFilter.Enabled
-import com.cmc.launcher.ui.theme.cardColor
-import com.cmc.launcher.ui.theme.itemColor
-import com.cmc.launcher.ui.theme.onCardColor
-import com.cmc.launcher.ui.theme.onItemColor
 import com.cmc.launcher.utils.logging.Logger
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.serialization.SerializationException
@@ -86,19 +54,13 @@ sealed interface ModsOperation {
 sealed interface ModsUpdateOperation {
     data object None : ModsUpdateOperation
 
-    data class Warning(val mods: List<RemoteMod>) : ModsUpdateOperation
+    data class Confirm(val manifests: List<ModManifest>) : ModsUpdateOperation
 
     data object Update : ModsUpdateOperation
 
     data class Error(val th: Throwable) : ModsUpdateOperation
 
-    data object Success : ModsUpdateOperation
-}
-
-sealed interface ModsConfirmOperation {
-    data object None : ModsConfirmOperation
-
-    data class WaitingConfirm(val list: List<SelectableModManifest>) : ModsConfirmOperation
+    data class Success(val count: Int) : ModsUpdateOperation
 }
 
 @Composable
@@ -134,27 +96,26 @@ fun ModsUpdateOperation(
     operation: ModsUpdateOperation,
     changeOperation: (ModsUpdateOperation) -> Unit,
     modsUpdater: ModUpdater?,
-    onUpdate: (List<RemoteMod>) -> Unit,
+    onUpdate: (List<ModManifest>) -> Unit,
     onCancel: () -> Unit
 ) {
     when (operation) {
         is ModsUpdateOperation.None -> {}
-        is ModsUpdateOperation.Warning -> {
-
+        is ModsUpdateOperation.Confirm -> {
+            val changes = operation.manifests.map { manifest ->
+                stringResource(
+                    R.string.mods_update_version_change,
+                    manifest.data.project.title,
+                    manifest.data.currentVersion,
+                    manifest.new.platformVersion(),
+                )
+            }
             SimpleAlertDialog(
-                title = stringResource(R.string.generic_warning),
-                text = {
-                    Text(text = stringResource(R.string.mods_update_warning_1))
-                    Text(text = stringResource(R.string.mods_update_warning_2))
-                    Text(text = stringResource(R.string.mods_update_warning_3))
-                },
+                title = stringResource(R.string.mods_update),
+                text = changes.joinToString("\n") + "\n\n" + stringResource(R.string.mods_update_dependency_warning),
                 confirmText = stringResource(R.string.mods_update),
-                onCancel = {
-                    changeOperation(ModsUpdateOperation.None)
-                },
-                onConfirm = {
-                    onUpdate(operation.mods)
-                }
+                onDismiss = { changeOperation(ModsUpdateOperation.None) },
+                onConfirm = { onUpdate(operation.manifests) },
             )
         }
         is ModsUpdateOperation.Update -> {
@@ -167,7 +128,6 @@ fun ModsUpdateOperation(
                         tasks = tasks.value,
                         onCancel = {
                             onCancel()
-                            changeOperation(ModsUpdateOperation.None)
                         }
                     )
                 }
@@ -218,191 +178,10 @@ fun ModsUpdateOperation(
         is ModsUpdateOperation.Success -> {
             SimpleAlertDialog(
                 title = stringResource(R.string.mods_update_success),
-                text = stringResource(R.string.mods_update_success_text)
+                text = stringResource(R.string.mods_update_success_count, operation.count)
             ) {
                 changeOperation(ModsUpdateOperation.None)
             }
-        }
-    }
-}
-
-@Composable
-fun ModsConfirmOperation(
-    operation: ModsConfirmOperation,
-    onCancel: () -> Unit,
-    onConfirm: (List<SelectableModManifest>) -> Unit
-) {
-    when (operation) {
-        is ModsConfirmOperation.None -> {}
-        is ModsConfirmOperation.WaitingConfirm -> {
-            val list = operation.list
-            ModsUpdateListDialog(
-                manifests = list,
-                onCancel = {
-                    onCancel()
-                },
-                onConfirm = {
-                    onConfirm(list)
-                }
-            )
-        }
-    }
-}
-
-@Composable
-private fun ModsUpdateListDialog(
-    manifests: List<SelectableModManifest>,
-    onCancel: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    Dialog(
-        onDismissRequest = {}
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .heightIn(max = rememberDialogMaxHeight())
-                .fillMaxHeight(),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier
-                    .padding(all = 6.dp)
-                    .heightIn(max = (maxHeight - 12.dp).coerceAtMost(rememberDialogMaxHeight()))
-                    .wrapContentHeight(),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = cardColor(false),
-                contentColor = onCardColor(),
-                shadowElevation = 6.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .wrapContentHeight(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = stringResource(R.string.mods_update_task_show),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Spacer(modifier = Modifier.size(16.dp))
-
-                    val scrollState = rememberLazyListState()
-                    LazyColumn(
-                        modifier = Modifier
-                            .fadeEdge(state = scrollState)
-                            .weight(1f, fill = false)
-                            .nonInteractiveScrollbar(
-                                state = scrollState.scrollIndicatorState!!,
-                                orientation = Orientation.Vertical,
-                            ),
-                        state = scrollState,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(vertical = 12.dp)
-                    ) {
-                        items(manifests) { entry ->
-                            ModsUpdateEntryItem(
-                                modifier = Modifier.fillMaxWidth(),
-                                entry = entry
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.size(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        FilledTonalButton(
-                            modifier = Modifier.weight(0.5f),
-                            onClick = onCancel
-                        ) {
-                            MarqueeText(text = stringResource(R.string.generic_cancel))
-                        }
-                        Button(
-                            modifier = Modifier.weight(0.5f),
-                            onClick = onConfirm
-                        ) {
-                            MarqueeText(text = stringResource(R.string.mods_update))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModsUpdateEntryItem(
-    entry: SelectableModManifest,
-    modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.large,
-    color: Color = itemColor(false),
-    contentColor: Color = onItemColor(),
-) {
-    val context = LocalContext.current
-
-    val data = entry.data
-    val newVersion = entry.new
-    val selected by entry.selected.collectAsStateWithLifecycle()
-
-    Surface(
-        modifier = modifier,
-        shape = shape,
-        color = color,
-        contentColor = contentColor,
-        onClick = {
-            entry.updateSelected(!selected)
-        },
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AddonIcon(
-                    modifier = Modifier.clip(shape = RoundedCornerShape(12.dp)),
-                    size = 52.dp,
-                    iconUrl = data.project.iconUrl
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    val title = data.project.title
-                    val displayTitle = data.mcMod?.getMcmodTitle(title, context) ?: title
-                    MarqueeText(
-                        modifier = Modifier.fillMaxWidth(),
-                        text = displayTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-
-                    MarqueeText(
-                        modifier = Modifier.fillMaxWidth(),
-                        text = data.currentVersion ?: "???",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            textDecoration = TextDecoration.LineThrough
-                        )
-                    )
-
-                    MarqueeText(
-                        modifier = Modifier.fillMaxWidth(),
-                        text = newVersion.platformVersion(),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
-
-            Checkbox(
-                checked = selected,
-                onCheckedChange = { value ->
-                    entry.updateSelected(value)
-                }
-            )
         }
     }
 }

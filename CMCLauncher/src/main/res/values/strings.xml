@@ -2837,4 +2837,14 @@
     <string name="control_manage_import">Import control layout</string>
     <string name="unpack_screen_jre_downloading">Downloading runtime file %1$d of %2$d</string>
     <string name="unpack_screen_jre_downloading_progress">Downloading runtime… %1$d%%</string>
+    <string name="mods_update_checking">Checking mod updates…</string>
+    <string name="mods_update_partial">Check incomplete · %1$d updates found</string>
+    <string name="mods_update_check_unrecognized">%1$d updates found · %2$d mods not identified</string>
+    <string name="mods_update_none_found">No compatible updates found</string>
+    <string name="mods_update_available_count">%d mod updates available</string>
+    <string name="mods_update_available_version">Update available: %s</string>
+    <string name="mods_update_version_change">%1$s: %2$s → %3$s</string>
+    <string name="mods_update_dependency_warning">Check mod dependencies before launching.</string>
+    <string name="mods_update_success_count">Updated mods: %d</string>
+    <string name="mods_update_selected_count">Review selected updates (%d)</string>
 </resources>

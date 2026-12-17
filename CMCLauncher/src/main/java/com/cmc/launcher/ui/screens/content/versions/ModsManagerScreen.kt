@@ -1,6 +1,5 @@
 package com.cmc.launcher.ui.screens.content.versions
 
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.heightIn
@@ -12,34 +11,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.cmc.launcher.ui.theme.FieldShape
 import com.cmc.launcher.ui.theme.Size
 import com.cmc.launcher.ui.theme.Space
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import com.cmc.launcher.ui.components.StaticBusyIndicator
 import com.cmc.launcher.ui.components.SimpleAlertDialog
@@ -49,19 +38,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RichTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.nonInteractiveScrollbar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,33 +57,23 @@ import com.cmc.launcher.utils.logging.Logger
 import com.cmc.launcher.game.version.mod.MissingDependencyInstaller
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cmc.launcher.R
-import com.cmc.launcher.coroutine.TaskSystem
 import com.cmc.launcher.game.addons.modloader.ModLoader
 import com.cmc.launcher.game.download.addon.platform.Platform
 import com.cmc.launcher.game.download.addon.utils.getMcmodTitle
 import com.cmc.launcher.game.version.installed.Version
 import com.cmc.launcher.game.version.installed.VersionFolders
-import com.cmc.launcher.game.version.mod.AllModReader
 import com.cmc.launcher.game.version.mod.LocalMod
 import com.cmc.launcher.game.version.mod.ModIssue
 import com.cmc.launcher.game.version.mod.ModIssueChecker
@@ -106,73 +82,37 @@ import com.cmc.launcher.game.version.mod.RemoteMod
 import com.cmc.launcher.game.version.mod.isDisabled
 import com.cmc.launcher.game.version.mod.isEnabled
 import com.cmc.launcher.game.version.mod.update.ModManifest
-import com.cmc.launcher.game.version.mod.update.ModUpdater
-import com.cmc.launcher.game.version.mod.update.SelectableModManifest
-import com.cmc.launcher.game.version.mod.update.toSelectableList
-import com.cmc.launcher.ui.AndroidStringText
-import com.cmc.launcher.ui.androidText
 import com.cmc.launcher.ui.base.BaseScreen
-import com.cmc.launcher.ui.components.CardTitleLayout
-import com.cmc.launcher.ui.components.EdgeDirection
-import com.cmc.launcher.ui.components.IconTextButton
-import com.cmc.launcher.ui.components.LittleTextLabel
 import com.cmc.launcher.ui.components.ScalingLabel
-import com.cmc.launcher.ui.components.SimpleTextInputField
 import com.cmc.launcher.ui.components.TooltipIconButton
 import com.cmc.launcher.ui.components.animated
-import com.cmc.launcher.ui.components.fadeEdge
 import com.cmc.launcher.ui.components.rememberAnimatedContext
 import com.cmc.launcher.ui.screens.NestedNavKey
 import com.cmc.launcher.ui.screens.NormalNavKey
 import com.cmc.launcher.ui.screens.TitledNavKey
 import com.cmc.launcher.ui.screens.content.download.addon.elements.AddonIcon
-import com.cmc.launcher.ui.screens.content.elements.ImportMultipleFileButton
 import com.cmc.launcher.ui.screens.content.elements.ModLoaderIcon
-import com.cmc.launcher.ui.screens.content.elements.SortByDropdownMenu
-import com.cmc.launcher.ui.screens.content.elements.SortByEnum
-import com.cmc.launcher.ui.screens.content.elements.rememberMultipleUriImportTaskBuilder
 import com.cmc.launcher.ui.screens.content.versions.elements.ByteArrayIcon
 import com.cmc.launcher.ui.screens.content.versions.elements.DeleteAllOperation
 import com.cmc.launcher.ui.screens.content.versions.elements.LoadingState
 import com.cmc.launcher.ui.screens.content.versions.elements.ModStateFilter
-import com.cmc.launcher.ui.screens.content.versions.elements.ModsConfirmOperation
 import com.cmc.launcher.ui.screens.content.versions.elements.ModsOperation
 import com.cmc.launcher.ui.screens.content.versions.elements.ModsUpdateOperation
-import com.cmc.launcher.ui.screens.content.versions.elements.filterMods
 import com.cmc.launcher.ui.screens.content.versions.layouts.LibrarySelection
 import com.cmc.launcher.ui.screens.content.versions.layouts.PackToolbar
 import com.cmc.launcher.ui.screens.content.versions.layouts.VersionChunkBackground
 import com.cmc.launcher.ui.screens.content.versions.layouts.rememberPackImport
 import com.cmc.launcher.ui.theme.itemColor
 import com.cmc.launcher.ui.theme.onItemColor
-import com.cmc.launcher.utils.animation.getAnimateTween
-import com.cmc.launcher.utils.file.FolderFileCounter
 import com.cmc.launcher.utils.file.formatFileSize
 import com.cmc.launcher.utils.string.isNotEmptyOrBlank
 import com.cmc.launcher.viewmodel.ErrorViewModel
 import com.cmc.launcher.viewmodel.EventViewModel
 import com.cmc.launcher.viewmodel.sendKeepScreen
-import com.cmc.launcher.viewmodel.sendToast
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.apache.commons.io.FileUtils
-import java.io.File
-import java.util.LinkedList
-import java.util.Locale
-import kotlin.coroutines.Continuation
-import kotlin.coroutines.resume
-import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -213,6 +153,10 @@ fun ModsManagerScreen(
             viewModel.checkCountAndRefresh(context)
         }
 
+        LaunchedEffect(viewModel.allMods) {
+            updaterViewModel.onModListChanged(viewModel.allMods)
+        }
+
         DeleteAllOperation(
             operation = viewModel.deleteAllOperation,
             changeOperation = { viewModel.deleteAllOperation = it },
@@ -224,38 +168,15 @@ fun ModsManagerScreen(
             operation = updaterViewModel.modsUpdateOperation,
             changeOperation = { updaterViewModel.modsUpdateOperation = it },
             modsUpdater = updaterViewModel.modsUpdater,
-            onUpdate = { mods ->
+            onUpdate = { manifests ->
                 updaterViewModel.update(
-                    mods = mods,
-                    refreshMods = {
-
-                        viewModel.refresh(context)
-                    },
-                    showToast = { text, duration ->
-                        eventViewModel.sendToast(text, duration)
-                    },
-                    onStart = {
-                        eventViewModel.sendKeepScreen(true)
-                    },
-                    onStop = {
-                        eventViewModel.sendKeepScreen(false)
-                    }
+                    manifests = manifests,
+                    refreshMods = { viewModel.refresh(context) },
+                    onStart = { eventViewModel.sendKeepScreen(true) },
+                    onStop = { eventViewModel.sendKeepScreen(false) },
                 )
             },
-            onCancel = {
-                updaterViewModel.cancel()
-                eventViewModel.sendKeepScreen(false)
-            }
-        )
-
-        ModsConfirmOperation(
-            operation = updaterViewModel.modsConfirmOperation,
-            onCancel = {
-                updaterViewModel.modsUserConfirm(emptyList())
-            },
-            onConfirm = { manifests ->
-                updaterViewModel.modsUserConfirm(manifests)
-            }
+            onCancel = updaterViewModel::cancel,
         )
 
         val ctx = rememberAnimatedContext(isVisible = isVisible)
@@ -432,8 +353,8 @@ fun ModsManagerScreen(
                                             viewModel.deleteAllOperation = DeleteAllOperation.Warning(files = files)
                                         }
                                     },
-                                    checkUpdates = if (idle && hasModLoader && viewModel.canUpdate) ({
-                                        updaterViewModel.modsUpdateOperation = ModsUpdateOperation.Warning(viewModel.selectedMods.toList())
+                                    checkUpdates = if (idle && hasModLoader && viewModel.canUpdate && !updaterViewModel.checkingUpdates) ({
+                                        updaterViewModel.check(viewModel.selectedMods.toList())
                                     }) else null,
                                     setEnabled = if (idle) viewModel::setSelectedEnabled else null
                                 ),
@@ -464,6 +385,43 @@ fun ModsManagerScreen(
                                 }
                             )
 
+                            if (hasModLoader && viewModel.allMods.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                                ) {
+                                    TextButton(
+                                        enabled = idle && !updaterViewModel.checkingUpdates && viewModel.allMods.any { it.localMod.checkRemote },
+                                        onClick = { updaterViewModel.check(viewModel.allMods) },
+                                    ) {
+                                        Text(stringResource(R.string.mods_update_task_check_update))
+                                    }
+                                    val result = updaterViewModel.updateCheckResult
+                                    val status = when {
+                                        updaterViewModel.checkingUpdates -> stringResource(R.string.mods_update_checking)
+                                        result == null -> null
+                                        result.incomplete -> stringResource(R.string.mods_update_partial, result.updates.size)
+                                        result.unrecognized > 0 -> stringResource(R.string.mods_update_check_unrecognized, result.updates.size, result.unrecognized)
+                                        result.updates.isEmpty() -> stringResource(R.string.mods_update_none_found)
+                                        else -> stringResource(R.string.mods_update_available_count, result.updates.size)
+                                    }
+                                    status?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+                                }
+                                val selectedUpdates = viewModel.selectedMods.mapNotNull { mod ->
+                                    updaterViewModel.updateCheckResult?.updates?.get(mod.localMod.file.absolutePath)
+                                }
+                                if (selectedUpdates.isNotEmpty()) {
+                                    TextButton(
+                                        modifier = Modifier.padding(horizontal = Space.md),
+                                        enabled = idle && !updaterViewModel.checkingUpdates,
+                                        onClick = { updaterViewModel.requestUpdates(selectedUpdates) },
+                                    ) {
+                                        Text(stringResource(R.string.mods_update_selected_count, selectedUpdates.size))
+                                    }
+                                }
+                            }
+
                             ModsList(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -471,6 +429,8 @@ fun ModsManagerScreen(
                                 hasModLoader = hasModLoader,
                                 modsList = viewModel.filteredMods,
                                 issuePaths = viewModel.issuePaths,
+                                updates = updaterViewModel.updateCheckResult?.updates.orEmpty(),
+                                onUpdate = if (idle) updaterViewModel::requestUpdate else null,
                                 selectedMods = viewModel.selectedMods,
                                 removeFromSelected = { mod ->
                                     viewModel.selectedMods.remove(mod)
@@ -534,6 +494,8 @@ private fun ModsList(
     hasModLoader: Boolean,
     modsList: List<RemoteMod>?,
     issuePaths: Set<String>,
+    updates: Map<String, ModManifest>,
+    onUpdate: ((ModManifest) -> Unit)?,
     selectedMods: List<RemoteMod>,
     removeFromSelected: (RemoteMod) -> Unit,
     addToSelected: (RemoteMod) -> Unit,
@@ -603,6 +565,8 @@ private fun ModsList(
                         onDelete(mod)
                     },
                     hasIssue = mod.localMod.file.absolutePath in issuePaths,
+                    update = updates[mod.localMod.file.absolutePath],
+                    onUpdate = onUpdate,
                     selected = selectedMods.contains(mod)
                 )
             }
@@ -634,7 +598,9 @@ private fun ModItemLayout(
     onDisable: () -> Unit,
     onSwapMoreInfo: (String, Platform) -> Unit,
     onDelete: () -> Unit,
-    hasIssue: Boolean
+    hasIssue: Boolean,
+    update: ModManifest?,
+    onUpdate: ((ModManifest) -> Unit)?,
 ) {
     val context = LocalContext.current
     val local = mod.localMod
@@ -745,6 +711,15 @@ private fun ModItemLayout(
                         DropdownMenuItem(text = { Text(stringResource(R.string.generic_delete), color = colors.error) },
                             onClick = { menuOpen = false; onDelete() })
                     }
+                }
+            }
+            if (update != null) {
+                TextButton(
+                    modifier = Modifier.padding(horizontal = Space.md),
+                    enabled = onUpdate != null,
+                    onClick = { onUpdate?.invoke(update) },
+                ) {
+                    Text(stringResource(R.string.mods_update_available_version, update.new.platformVersion()))
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
