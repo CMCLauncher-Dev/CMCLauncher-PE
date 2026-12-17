@@ -665,6 +665,8 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener {
         stopAllService()
         withHandler { onDestroy() }
         SdlBridge.reset()
+        gameSurface?.release()
+        gameSurface = null
         FliteTts.shutdown()
         super.onDestroy()
     }
