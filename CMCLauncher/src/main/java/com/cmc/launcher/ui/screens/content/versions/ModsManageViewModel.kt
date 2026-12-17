@@ -30,6 +30,7 @@ import com.cmc.launcher.ui.screens.content.versions.elements.ModStateFilter
 import com.cmc.launcher.ui.screens.content.versions.elements.ModsUpdateOperation
 import com.cmc.launcher.ui.screens.content.versions.elements.filterMods
 import com.cmc.launcher.utils.file.FolderFileCounter
+import com.cmc.launcher.utils.logging.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -249,12 +250,19 @@ internal class ModsManageViewModel(
                     val job = launch(start = CoroutineStart.LAZY) {
                         try {
                             mod.load(loadFromCache)
-                        } finally {
-                            activeLoads.remove(mod)
-                            loadSignal.trySend(Unit)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Logger.warning("ModsManageViewModel", "Could not load mod metadata", e)
                         }
                     }
                     activeLoads[mod] = job
+                    job.invokeOnCompletion {
+                        viewModelScope.launch {
+                            if (activeLoads[mod] === job) activeLoads.remove(mod)
+                            loadSignal.trySend(Unit)
+                        }
+                    }
                     job.start()
                 }
             }
