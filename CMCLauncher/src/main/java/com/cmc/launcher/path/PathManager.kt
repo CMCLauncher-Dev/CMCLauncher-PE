@@ -23,6 +23,7 @@ private const val TAG = "PathManager"
  */
 class PathManager {
     companion object {
+        private var readyRoots: List<File>? = null
         // 应用私有文件目录（内部存储）
         // App private files directory (internal storage)
         lateinit var DIR_FILES_PRIVATE: File
@@ -132,7 +133,8 @@ class PathManager {
          * Refreshes and initializes all paths based on the given [Context],
          * creates missing directories, and handles legacy files.
          */
-        fun refreshPaths(context: Context) {
+        @Synchronized
+        fun refreshPaths(context: Context, force: Boolean = false) {
             DIR_FILES_PRIVATE = context.filesDir
             // 外部文件目录不可访问时，回退到内部存储下的 data_files 目录
             // Fall back to an internal data_files directory when the external files dir is inaccessible
@@ -178,8 +180,12 @@ class PathManager {
             FILE_TERRACOTTA_LOG = File(DIR_FILES_EXTERNAL, "terracotta.log")
             FILE_SPONSORS_CACHE = File(DIR_CACHE, "monthly_sponsors.json")
 
-            createDirs()
-            handleLegacy()
+            val roots = listOf(DIR_FILES_PRIVATE, DIR_FILES_EXTERNAL, DIR_CACHE, DIR_RUNTIME_MOD)
+            if (force || readyRoots != roots) {
+                val dirsReady = createDirs()
+                val legacyHandled = handleLegacy()
+                readyRoots = roots.takeIf { dirsReady && legacyHandled }
+            }
         }
 
         /**
@@ -187,8 +193,9 @@ class PathManager {
          *
          * Creates all missing directories; logs a warning on failure.
          */
-        private fun createDirs() {
-            listOfNotNull(
+        private fun createDirs(): Boolean {
+            var ready = true
+            listOf(
                 DIR_RUNTIME_MOD, DIR_GAME, DIR_ACCOUNT_SKIN, DIR_ACCOUNT_CAPE, DIR_MULTIRT,
                 DIR_JNA, DIR_COMPONENTS, DIR_MOUSE_POINTER, DIR_BACKGROUND,
                 DIR_CACHE_GAME_DOWNLOADER, DIR_CACHE_MODPACK_DOWNLOADER, DIR_CACHE_MODPACK_EXPORTER,
@@ -196,10 +203,12 @@ class PathManager {
                 DIR_LAUNCHER_LOGS, DIR_NATIVE_LOGS, DIR_IMAGE_CACHE, DIR_CONTROL_LAYOUTS,
                 DIR_TERRACOTTA, DIR_STYLES
             ).forEach { dir ->
-                if (!dir.exists() && !dir.mkdirs()) {
+                if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) {
+                    ready = false
                     Logger.warning(TAG, "Failed to create directory: ${dir.absolutePath}")
                 }
             }
+            return ready
         }
 
         /**
@@ -207,11 +216,9 @@ class PathManager {
          *
          * Handles legacy files: removes the old game log file left in external storage.
          */
-        private fun handleLegacy() {
-
-            File(DIR_FILES_EXTERNAL, LogName.GAME.fileName).takeIf { it.exists() }?.let {
-                FileUtils.deleteQuietly(it)
-            }
+        private fun handleLegacy(): Boolean {
+            val legacy = File(DIR_FILES_EXTERNAL, LogName.GAME.fileName)
+            return !legacy.exists() || FileUtils.deleteQuietly(legacy)
         }
     }
 }

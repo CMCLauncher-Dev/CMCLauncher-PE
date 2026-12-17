@@ -20,8 +20,8 @@ private const val TAG = "Contexts"
 
 var GlobalContext by Delegates.notNull<Context>()
 
-fun refreshContext(context: Context) {
-    PathManager.refreshPaths(context)
+fun refreshContext(context: Context, force: Boolean = false) {
+    PathManager.refreshPaths(context, force)
 }
 
 fun Context.readAssetFile(filePath: String): String {

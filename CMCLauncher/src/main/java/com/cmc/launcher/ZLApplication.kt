@@ -106,7 +106,7 @@ class ZLApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        refreshContext(this)
+        refreshContext(this, force = true)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
