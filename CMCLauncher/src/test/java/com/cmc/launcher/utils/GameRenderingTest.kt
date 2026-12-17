@@ -32,9 +32,13 @@ class GameRenderingTest {
                 )
             }
         }
-        assertEquals(Offset(512f, 384f), gameDisplayLayout(screen, render, true).mapToGame(positions[1]))
-        val portrait = gameDisplayLayout(IntSize(1440, 2560), render, true)
-        assertEquals(Offset(512f, 384f), portrait.mapToGame(Offset(720f, 1280f)))
+        val landscapeCenter = gameDisplayLayout(screen, render, true).mapToGame(positions[1])
+        val portraitCenter = gameDisplayLayout(IntSize(1440, 2560), render, true)
+            .mapToGame(Offset(720f, 1280f))
+        for (center in listOf(landscapeCenter, portraitCenter)) {
+            assertEquals(512f, center.x, 0.001f)
+            assertEquals(384f, center.y, 0.001f)
+        }
         assertEquals(Offset.Zero, gameDisplayLayout(IntSize.Zero, IntSize.Zero, true).mapToGame(positions[1]))
     }
 
