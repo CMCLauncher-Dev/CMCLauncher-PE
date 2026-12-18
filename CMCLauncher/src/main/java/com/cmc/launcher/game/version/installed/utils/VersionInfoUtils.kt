@@ -45,7 +45,7 @@ private val LOADER_DETECTORS = listOf<(String) -> String?>(
 
 fun parseJsonToVersionInfo(jsonFile: File): VersionInfo? {
     return runCatching {
-        val jsonObject = JsonParser.parseString(jsonFile.readText()).asJsonObject
+        val jsonObject = jsonFile.bufferedReader().use { JsonParser.parseReader(it) }.asJsonObject
         val quickPlay = runCatching {
             ensureQuickPlay(jsonObject)
         }.getOrElse { e ->
@@ -145,12 +145,11 @@ private fun extractMinecraftVersion(json: JsonObject): String {
         }
 
     json.getAsJsonArray("libraries")?.forEach { lib ->
-        val (group, artifact, version) = lib.asJsonObject["name"].asString.split(":").let {
-            Triple(it[0], it[1], it.getOrNull(2) ?: "")
-        }
-        if (group == "net.minecraft" && (artifact == "client" || artifact == "server")) {
-            return version
-        }
+        val name = lib.asJsonObject["name"].asString
+        val separator = firstLibrarySeparator(name)
+        if (separator != "net.minecraft".length || !name.startsWith("net.minecraft:")) return@forEach
+        val (artifact, version) = splitKnownLibrary(name, separator)
+        if (artifact == "client" || artifact == "server") return version
     }
 
     val id = json["id"].asString
@@ -168,9 +167,11 @@ private fun detectModLoaders(versionJson: JsonObject): List<VersionInfo.LoaderIn
 
     versionJson.getAsJsonArray("libraries")?.forEach { libElement ->
         val lib = libElement.asJsonObject
-        val (group, artifact, version) = lib.get("name").asString.split(":").let {
-            Triple(it[0], it[1], it.getOrNull(2) ?: "")
-        }
+        val name = lib.get("name").asString
+        val separator = firstLibrarySeparator(name)
+        val group = name.substring(0, separator)
+        if (group !in LOADER_LIBRARY_GROUPS) return@forEach
+        val (artifact, version) = splitKnownLibrary(name, separator)
 
         when {
 
@@ -248,4 +249,19 @@ private fun detectModLoaders(versionJson: JsonObject): List<VersionInfo.LoaderIn
 private fun JsonArray.findNeoForgeVersion(): String? {
     val args = this.mapNotNull { it.takeIf(JsonElement::isJsonPrimitive)?.asString }
     return args.zipWithNext().find { it.first == "--fml.neoForgeVersion" }?.second
+}
+
+private val LOADER_LIBRARY_GROUPS = setOf(
+    "net.fabricmc", "net.legacyfabric", "fabric", "net.minecraftforge",
+    "net.neoforged.fancymodloader", "optifine", "net.optifine", "org.quiltmc", "com.mumfrey"
+)
+
+private fun firstLibrarySeparator(name: String): Int =
+    name.indexOf(':').takeIf { it >= 0 } ?: throw IndexOutOfBoundsException("Invalid library name")
+
+private fun splitKnownLibrary(name: String, firstSeparator: Int): Pair<String, String> {
+    val next = name.indexOf(':', firstSeparator + 1)
+    if (next < 0) return name.substring(firstSeparator + 1) to ""
+    val end = name.indexOf(':', next + 1).let { if (it < 0) name.length else it }
+    return name.substring(firstSeparator + 1, next) to name.substring(next + 1, end)
 }
