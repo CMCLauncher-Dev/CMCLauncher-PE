@@ -1364,4 +1364,7 @@
     <string name="mods_update_dependency_warning">啟動遊戲前請檢查模組相依性。</string>
     <string name="mods_update_success_count">已更新 %d 個模組</string>
     <string name="mods_update_selected_count">檢視已選取的更新（%d）</string>
+    <string name="mods_update_all">全部更新</string>
+    <string name="mods_update_partial_hint">部分模組未能檢查，結果可能不完整</string>
+    <string name="mods_update_unrecognized_hint">%d 個模組未能識別</string>
 </resources>

@@ -2847,4 +2847,7 @@
     <string name="mods_update_dependency_warning">Check mod dependencies before launching.</string>
     <string name="mods_update_success_count">Updated mods: %d</string>
     <string name="mods_update_selected_count">Review selected updates (%d)</string>
+    <string name="mods_update_all">Update all</string>
+    <string name="mods_update_partial_hint">Some mods could not be checked; results may be incomplete</string>
+    <string name="mods_update_unrecognized_hint">%d mods could not be identified</string>
 </resources>

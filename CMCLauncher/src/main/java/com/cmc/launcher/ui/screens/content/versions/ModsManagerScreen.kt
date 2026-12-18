@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import com.cmc.launcher.ui.components.StaticBusyIndicator
 import com.cmc.launcher.ui.components.SimpleAlertDialog
@@ -386,6 +387,8 @@ fun ModsManagerScreen(
                             )
 
                             if (hasModLoader && viewModel.allMods.isNotEmpty()) {
+                                val result = updaterViewModel.updateCheckResult
+                                val updates = result?.updates.orEmpty()
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -395,18 +398,62 @@ fun ModsManagerScreen(
                                         enabled = idle && !updaterViewModel.checkingUpdates && viewModel.allMods.any { it.localMod.checkRemote },
                                         onClick = { updaterViewModel.check(viewModel.allMods) },
                                     ) {
-                                        Text(stringResource(R.string.mods_update_task_check_update))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                                        ) {
+                                            if (updaterViewModel.checkingUpdates) {
+                                                StaticBusyIndicator(
+                                                    modifier = Modifier.size(18.dp),
+                                                    strokeWidth = 2.dp,
+                                                )
+                                            } else {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_update),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            Text(
+                                                stringResource(
+                                                    if (updaterViewModel.checkingUpdates) {
+                                                        R.string.mods_update_checking
+                                                    } else {
+                                                        R.string.mods_update_task_check_update
+                                                    }
+                                                )
+                                            )
+                                        }
                                     }
-                                    val result = updaterViewModel.updateCheckResult
                                     val status = when {
-                                        updaterViewModel.checkingUpdates -> stringResource(R.string.mods_update_checking)
+                                        updaterViewModel.checkingUpdates -> null
                                         result == null -> null
-                                        result.incomplete -> stringResource(R.string.mods_update_partial, result.updates.size)
-                                        result.unrecognized > 0 -> stringResource(R.string.mods_update_check_unrecognized, result.updates.size, result.unrecognized)
-                                        result.updates.isEmpty() -> stringResource(R.string.mods_update_none_found)
-                                        else -> stringResource(R.string.mods_update_available_count, result.updates.size)
+                                        updates.isNotEmpty() -> null
+                                        result.incomplete -> stringResource(R.string.mods_update_partial_hint)
+                                        result.unrecognized > 0 -> stringResource(
+                                            R.string.mods_update_unrecognized_hint,
+                                            result.unrecognized
+                                        )
+                                        else -> stringResource(R.string.mods_update_none_found)
                                     }
-                                    status?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+                                    status?.let {
+                                        Text(
+                                            it,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (result != null && updates.isNotEmpty()) {
+                                    ModUpdatePrompt(
+                                        count = updates.size,
+                                        incomplete = result.incomplete,
+                                        unrecognized = result.unrecognized,
+                                        canUpdate = idle && !updaterViewModel.checkingUpdates,
+                                        onUpdateAll = {
+                                            updaterViewModel.requestUpdates(updates.values.toList())
+                                        }
+                                    )
                                 }
                                 val selectedUpdates = viewModel.selectedMods.mapNotNull { mod ->
                                     updaterViewModel.updateCheckResult?.updates?.get(mod.localMod.file.absolutePath)
@@ -573,15 +620,71 @@ private fun ModsList(
         }
 
         if (modsList == null) {
-
             ScalingLabel(
                 text = stringResource(R.string.mods_manage_no_mods)
             )
         } else if (modsList.isEmpty()) {
-
             ScalingLabel(
                 text = stringResource(R.string.generic_no_matching_items)
             )
+        }
+    }
+}
+
+@Composable
+private fun ModUpdatePrompt(
+    count: Int,
+    incomplete: Boolean,
+    unrecognized: Int,
+    canUpdate: Boolean,
+    onUpdateAll: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs),
+        shape = FieldShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Space.md, vertical = Space.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_update),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(Space.xxs),
+            ) {
+                Text(
+                    text = stringResource(R.string.mods_update_available_count, count),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (incomplete) {
+                    Text(
+                        text = stringResource(R.string.mods_update_partial_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (unrecognized > 0) {
+                    Text(
+                        text = stringResource(R.string.mods_update_unrecognized_hint, unrecognized),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            TextButton(
+                enabled = canUpdate,
+                onClick = onUpdateAll,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+            ) {
+                Text(stringResource(R.string.mods_update_all))
+            }
         }
     }
 }
@@ -719,7 +822,17 @@ private fun ModItemLayout(
                     enabled = onUpdate != null,
                     onClick = { onUpdate?.invoke(update) },
                 ) {
-                    Text(stringResource(R.string.mods_update_available_version, update.new.platformVersion()))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_update),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(stringResource(R.string.mods_update_available_version, update.new.platformVersion()))
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {

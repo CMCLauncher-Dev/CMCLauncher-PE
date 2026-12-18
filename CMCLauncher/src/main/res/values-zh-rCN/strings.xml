@@ -1370,4 +1370,7 @@
     <string name="mods_update_dependency_warning">启动游戏前请检查模组依赖。</string>
     <string name="mods_update_success_count">已更新 %d 个模组</string>
     <string name="mods_update_selected_count">查看选中的更新（%d）</string>
+    <string name="mods_update_all">全部更新</string>
+    <string name="mods_update_partial_hint">部分模组未能检查，结果可能不完整</string>
+    <string name="mods_update_unrecognized_hint">%d 个模组未能识别</string>
 </resources>
