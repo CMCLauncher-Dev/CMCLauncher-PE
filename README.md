@@ -283,7 +283,9 @@ Android 11 及以上可能限制外部文件管理器访问 `Android/data`。优
 
 仓库的构建入口为 [cmc_build.yml](.github/workflows/cmc_build.yml)。推送到 `main` 会自动触发，也可以在 Actions 页面使用 **Run workflow** 手动执行。
 
-构建流程准备 JDK、Gradle、Android NDK 和 Rust Android 工具链，然后构建 arm64 Debug APK。成功后会保存 `cmc-apk` artifact，并将 APK 发布到 `latest` Release。
+推送到 `main` 只构建并上传 APK 构建产物，不自动发布版本，也不会向 `main` 写回提交。
+
+正式发版前，先在 `gradle.properties` 更新版本号和版本代码并提交到 `main`。然后在 Actions 页面手动运行工作流，勾选 **Publish the version already committed on main**。工作流只发布已经提交的版本，版本标签已存在时停止发布。
 
 Actions artifact 有保存期限，长期下载请使用 [Releases](https://github.com/CMCLauncher-Dev/CMCLauncher-PE/releases)。对应运行记录可以用于核对提交、构建结果和日志。
 
