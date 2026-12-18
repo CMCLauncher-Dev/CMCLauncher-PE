@@ -66,7 +66,7 @@ class FclLayoutImporterTest {
         """.trimIndent()
     }
 
-    private fun group(buttons: String, directions: String = ""): String = """
+    private fun group(buttons: String = "", directions: String = ""): String = """
         {
           "id":"layer-a",
           "name":"Main",
@@ -86,16 +86,16 @@ class FclLayoutImporterTest {
                     button("look", "Look", "\"Default\"", pointerFollow = true, keycode = 57),
                     button("label", "Label", "\"Default\""),
                     button("touch", "TouchLook", "\"Default\"", pointerFollow = true),
-                ).joinToString(","),
-                extra = """
-                    "buttonStyles":[{
-                      "name":"Default","textColor":-1,"textSize":12,"strokeColor":-12303292,
-                      "strokeWidth":10,"cornerRadius":100,"fillColor":0,
-                      "textColorPressed":-1,"textSizePressed":12,"strokeColorPressed":-12303292,
-                      "strokeWidthPressed":10,"cornerRadiusPressed":100,"fillColorPressed":-3355444
-                    }],
-                """,
-            )
+                ).joinToString(",")
+            ),
+            extra = """
+                "buttonStyles":[{
+                  "name":"Default","textColor":-1,"textSize":12,"strokeColor":-12303292,
+                  "strokeWidth":10,"cornerRadius":100,"fillColor":0,
+                  "textColorPressed":-1,"textSizePressed":12,"strokeColorPressed":-12303292,
+                  "strokeWidthPressed":10,"cornerRadiusPressed":100,"fillColorPressed":-3355444
+                }],
+            """.trimIndent(),
         )
         val layer = output.getAsJsonArray("layers")[0].asJsonObject
         val buttons = layer.getAsJsonArray("normalButtons").map { it.asJsonObject }
