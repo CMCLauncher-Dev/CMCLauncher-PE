@@ -9,6 +9,16 @@ import com.google.gson.JsonObject
  * fcl_button_to_zl_textbox / overlay_shared_fields_zl）。
  */
 object CcButtons {
+    private fun fclButtonStyleNameOrNull(button: JsonObject): String? {
+        val style = button.opt("style") ?: return null
+        if (style.isJsonObject) {
+            return CcUtils.firstTruthyStr(style.asJsonObject.opt("name"))
+        }
+        return CcUtils.firstTruthyStr(style)
+    }
+
+    private fun fclButtonStyleName(button: JsonObject): String =
+        fclButtonStyleNameOrNull(button) ?: "Default"
 
     fun overlaySharedFieldsZl(
         ctx: CcContext,
@@ -30,7 +40,7 @@ object CcButtons {
         }
         val uuid = CcUtils.firstTruthyStr(current.opt("id"), restored.opt("uuid"))
             ?: (ctx.shortId() + ctx.shortId().take(6))
-        val styleName = CcUtils.firstTruthyStr(current.opt("style")) ?: "Default"
+        val styleName = fclButtonStyleName(current)
         val mapped = styleMap[styleName]
         val buttonStyle: JsonElement = mapped?.let { CcJson.str(it) }
             ?: restored.opt("buttonStyle") ?: JsonNull.INSTANCE
@@ -112,7 +122,7 @@ object CcButtons {
 
         val baseInfo = button.optObj("baseInfo") ?: JsonObject()
         val text = CcJson.toStringV(button.opt("text"))
-        val styleName = CcUtils.firstTruthyStr(button.opt("style")) ?: "Default"
+        val styleName = fclButtonStyleName(button)
         val mapped = styleMap[styleName]
         val buttonStyle: JsonElement = mapped?.let { CcJson.str(it) } ?: JsonNull.INSTANCE
         val uuid = CcUtils.firstTruthyStr(button.opt("id")) ?: (ctx.shortId() + ctx.shortId().take(6))
@@ -181,6 +191,7 @@ object CcButtons {
 
         val pressEvent = eventRoot.optObj("pressEvent") ?: JsonObject()
         val pressKeycodes = CcUtils.fclKeycodeList(pressEvent.opt("outputKeycodes")).map { CcUtils.clampInt(it) }
+        val pointerFollow = CcUtils.pyTruthy(eventRoot.opt("pointerFollow"))
         val canToggle = CcUtils.pyTruthy(pressEvent.opt("autoKeep")) &&
             pressKeycodes.isNotEmpty() &&
             meaningfulEvents.size == 1 && meaningfulEvents[0] == "pressEvent"
@@ -197,7 +208,7 @@ object CcButtons {
                 )
             )
         }
-        if (CcUtils.pyTruthy(eventRoot.opt("pointerFollow")) &&
+        if (pointerFollow &&
             !pressKeycodes.any { CcConstants.FCL_MOUSE_REVERSE.containsKey(it) }
         ) {
             val reason = "FCL pointerFollow cannot be represented exactly in ZL; preserved in metadata"
@@ -213,7 +224,7 @@ object CcButtons {
         }
 
         val isDecorative = normalizedClickEvents.isEmpty()
-        val styleName = CcUtils.firstTruthyStr(vb.opt("style"), button.opt("style")) ?: "Default"
+        val styleName = fclButtonStyleNameOrNull(vb) ?: fclButtonStyleName(button)
         val mapped = styleMap[styleName]
         val buttonStyle: JsonElement = mapped?.let { CcJson.str(it) } ?: JsonNull.INSTANCE
         val uuid = CcUtils.firstTruthyStr(button.opt("id")) ?: (ctx.shortId() + ctx.shortId().take(6))
@@ -232,8 +243,8 @@ object CcButtons {
             "textUnderline" to CcJson.bool(false),
             "visibilityType" to CcJson.str(CcUtils.visibilityFclToZl(CcJson.toStringV(baseInfo.opt("visibilityType")))),
             "clickEvents" to normalizedClickEvents.fold(com.google.gson.JsonArray()) { arr, e -> arr.add(e); arr },
-            "isSwipple" to CcJson.bool(isDecorative || CcUtils.pyTruthy(eventRoot.opt("swipable"))),
-            "isPenetrable" to CcJson.bool(isDecorative),
+            "isSwipple" to CcJson.bool(!pointerFollow && (isDecorative || CcUtils.pyTruthy(eventRoot.opt("swipable")))),
+            "isPenetrable" to CcJson.bool(isDecorative || pointerFollow),
             "isToggleable" to CcJson.bool(canToggle),
         )
 

@@ -1,5 +1,5 @@
 package com.cmc.launcher.game.control.fclconvert
-
+import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 
 /**
@@ -65,6 +65,28 @@ object CcStyles {
             result.add(0, CcConstants.defaultZlFallbackFclStyle())
         }
         return Pair(result, mapping)
+    }
+
+    fun collectFclButtonStyles(data: JsonObject): List<JsonObject> {
+        val result = mutableListOf<JsonObject>()
+        val seen = HashSet<String>()
+        fun addStyle(style: JsonObject?) {
+            if (style == null) return
+            val name = CcUtils.firstTruthyStr(style.opt("name")) ?: "Default"
+            if (seen.add(name)) result.add(style)
+        }
+        for (item in data.optArr("buttonStyles") ?: JsonArray()) {
+            addStyle(item.asObjOrNull())
+        }
+        for (item in data.optArr("viewGroups") ?: JsonArray()) {
+            val viewData = item.asObjOrNull()?.optObj("viewData") ?: continue
+            for (buttonItem in viewData.optArr("buttonList") ?: JsonArray()) {
+                val button = buttonItem.asObjOrNull() ?: continue
+                val style = button.opt("style")
+                if (style != null && style.isJsonObject) addStyle(style.asJsonObject)
+            }
+        }
+        return result
     }
 
     /** FCL buttonStyles -> ZL styles；返回 (结果列表, fcl 名称 -> zl uuid)。 */

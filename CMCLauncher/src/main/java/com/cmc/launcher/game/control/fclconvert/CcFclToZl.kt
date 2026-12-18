@@ -47,8 +47,7 @@ object CcFclToZl {
         val effectiveIncludeDirections = includeDirections || lossless
         val rootOriginal = metaOriginal(data, "zl", "layout")
 
-        val stylesList = (data.optArr("buttonStyles") ?: JsonArray())
-            .mapNotNull { it.asObjOrNull() }
+        val stylesList = CcStyles.collectFclButtonStyles(data)
             .ifEmpty { listOf(CcConstants.defaultFclStyle()) }
         val (styles, styleMap) = CcStyles.fclStylesToZl(ctx, stylesList)
 
@@ -135,6 +134,12 @@ object CcFclToZl {
                         inferredButton.addProperty("isSwipple", false)
                         inferredButton.addProperty("isPenetrable", false)
                         buttons.add(inferredButton)
+                    } else if (CcEvents.fclButtonIsDecorative(button)) {
+                        textBoxes.add(
+                            CcButtons.fclButtonToZlTextbox(
+                                ctx, button, styleMap, absoluteAsPercentage, aspect,
+                            )
+                        )
                     } else {
                         buttons.add(
                             CcButtons.fclButtonToZl(

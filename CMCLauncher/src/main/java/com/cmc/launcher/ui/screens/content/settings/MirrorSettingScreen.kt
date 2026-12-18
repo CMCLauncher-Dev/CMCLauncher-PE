@@ -629,7 +629,10 @@ private fun importControlLayout(context: Context, uri: Uri): Int {
         } ?: error("Unable to read the selected file")
         val parsed = runCatching { loadLayoutFromFileUncheck(target) }
         if (parsed.isFailure) {
-            val converted = FclLayoutImporter.convertText(target.readText())
+            val metrics = context.resources.displayMetrics
+            val shortSide = minOf(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1)
+            val aspect = maxOf(metrics.widthPixels, metrics.heightPixels).toDouble() / shortSide
+            val converted = FclLayoutImporter.convertText(target.readText(), aspect)
             if (converted == null) {
                 target.delete()
                 return R.string.pe_control_import_invalid

@@ -13,18 +13,19 @@ object FclLayoutImporter {
     fun isZlLayout(data: JsonObject): Boolean =
         data.has("layers") && data.has("editorVersion")
 
-    fun convertText(text: String): String? = runCatching {
+    fun convertText(text: String, aspect: Double = DEFAULT_ASPECT): String? = runCatching {
         val parsed = JsonParser.parseString(text)
         if (!parsed.isJsonObject) return null
         val data = parsed.asJsonObject
         if (!isFclLayout(data)) return null
         val context = CcContext().apply { deterministic = true }
+        val safeAspect = if (aspect.isFinite()) aspect.coerceIn(0.5, 3.0) else DEFAULT_ASPECT
         val converted = CcFclToZl.convertFclToZl(
             context,
             data,
             false,
             false,
-            DEFAULT_ASPECT,
+            safeAspect,
             true,
             false
         )
