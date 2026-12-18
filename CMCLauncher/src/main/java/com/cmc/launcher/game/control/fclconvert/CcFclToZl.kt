@@ -228,6 +228,7 @@ object CcFclToZl {
             for (item in normalButtons) {
                 val button = item.asObjOrNull() ?: continue
                 val clickEvents = button.optArr("clickEvents") ?: JsonArray()
+                val hadEvents = clickEvents.size() > 0
                 val filtered = JsonArray()
                 for (eventItem in clickEvents) {
                     val obj = eventItem.asObjOrNull()
@@ -245,7 +246,7 @@ object CcFclToZl {
                     filtered.add(eventItem)
                 }
                 button.add("clickEvents", filtered)
-                if (filtered.size() == 0) {
+                if (filtered.size() == 0 && hadEvents) {
                     button.addProperty("isSwipple", true)
                     button.addProperty("isPenetrable", true)
                     button.addProperty("isToggleable", false)
