@@ -57,7 +57,8 @@ internal fun TextButton(
     eventHandler: EventHandler? = null,
     drawLine: (ObservableWidget, List<GuideLine>) -> Unit = { _, _ -> },
     onLineCancel: (ObservableWidget) -> Unit = {},
-    onTapInEditMode: () -> Unit = {}
+    onTapInEditMode: () -> Unit = {},
+    styleLookup: Map<String, ObservableButtonStyle>? = null
 ) {
     if (visible) {
         val isPressed = when (data) {
@@ -66,10 +67,9 @@ internal fun TextButton(
         }
 
         val styleId = data.styleId
-        val style = allStyles
-            .takeIf { data.styleId != null }
-            ?.find { it.uuid == styleId }
-            ?: DefaultObservableButtonStyle
+        val style = styleId?.let { id ->
+            styleLookup?.get(id) ?: allStyles.find { it.uuid == id }
+        } ?: DefaultObservableButtonStyle
 
         val locale = LocalConfiguration.current.locales[0]
 

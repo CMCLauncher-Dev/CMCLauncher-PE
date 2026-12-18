@@ -796,6 +796,7 @@ private fun setRendererEnv(
     if (renderer.mesaBased) {
 
         envMap["LIB_MESA_NAME"] = getRendererLibrary() ?: "null"
+        envMap["MESA_NO_ERROR"] = "1"
         val shaderCacheRoot = PathManager.DIR_CACHE.absolutePath
         envMap["MESA_SHADER_CACHE_DIR"] = shaderCacheRoot
         envMap["MESA_GLSL_CACHE_DIR"] = shaderCacheRoot

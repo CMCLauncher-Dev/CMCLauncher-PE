@@ -1,5 +1,6 @@
 package com.movtery.layer_controller.observable
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +13,7 @@ import com.movtery.layer_controller.data.filterValidEvent
 import com.movtery.layer_controller.event.ClickEvent
 import com.movtery.layer_controller.event.EventHandler
 
+@Stable
 class ObservableNormalData(data: NormalData) : ObservableWidget() {
     val text = ObservableTranslatableString(data.text)
     val uuid: String = data.uuid

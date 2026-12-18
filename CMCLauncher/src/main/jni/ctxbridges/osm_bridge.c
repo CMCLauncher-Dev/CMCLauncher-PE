@@ -20,6 +20,10 @@ static const char* g_LogTag = "GLBridge";
 // The currently active render window, per thread
 // 当前活动的渲染窗口（每线程）
 static __thread osm_render_window_t* currentBundle;
+static __thread OSMesaContext currentMesaContext = NULL;
+static __thread void* currentMesaBuffer = NULL;
+static __thread GLsizei currentMesaWidth = 0;
+static __thread GLsizei currentMesaHeight = 0;
 // a tiny buffer for rendering when there's nowhere t render
 // 当无处可渲染时使用的小缓冲区
 static char no_render_buffer[4];
@@ -108,7 +112,18 @@ void osm_release_window() {
 // 使 OSMesa 上下文针对束的像素缓冲区成为当前上下文
 void osm_apply_current_ll() {
     ANativeWindow_Buffer* buffer = &currentBundle->buffer;
-    OSMesaMakeCurrent_p(currentBundle->context, buffer->bits, GL_UNSIGNED_BYTE, buffer->width, buffer->height);
+    OSMesaContext context = currentBundle->context;
+    if (context != currentMesaContext ||
+        buffer->bits != currentMesaBuffer ||
+        buffer->width != currentMesaWidth ||
+        buffer->height != currentMesaHeight) {
+        if (OSMesaMakeCurrent_p(context, buffer->bits, GL_UNSIGNED_BYTE, buffer->width, buffer->height)) {
+            currentMesaContext = context;
+            currentMesaBuffer = buffer->bits;
+            currentMesaWidth = buffer->width;
+            currentMesaHeight = buffer->height;
+        }
+    }
     if(buffer->stride != currentBundle->last_stride)
         OSMesaPixelStore_p(OSMESA_ROW_LENGTH, buffer->stride);
     currentBundle->last_stride = buffer->stride;
@@ -120,6 +135,10 @@ void osm_make_current(osm_render_window_t* bundle) {
     if(bundle == NULL) {
         //technically this does nothing as its not possible to unbind a context in OSMesa
         OSMesaMakeCurrent_p(NULL, NULL, 0, 0, 0);
+        currentMesaContext = NULL;
+        currentMesaBuffer = NULL;
+        currentMesaWidth = 0;
+        currentMesaHeight = 0;
         currentBundle = NULL;
         return;
     }
@@ -158,8 +177,8 @@ void osm_swap_buffers() {
             osm_release_window();
 
     osm_apply_current_ll();
-    glFinish_p(); // this will force osmesa to write the last rendered image into the buffer
-
+    if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering)
+        glFinish_p(); // this will force osmesa to write the last rendered image into the buffer
     if(currentBundle->nativeSurface != NULL && !currentBundle->disable_rendering)
         if(ANativeWindow_unlockAndPost(currentBundle->nativeSurface) != 0)
             osm_release_window();

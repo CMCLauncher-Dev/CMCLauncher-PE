@@ -366,6 +366,7 @@
     <string name="pe_gv_jvm">JVM 参数</string>
     <string name="pe_resolution_balanced">均衡（最高 900p）</string>
     <string name="pe_resolution_performance">性能（最高 720p）</string>
+    <string name="pe_resolution_high_fps">高帧率（最高 480p）</string>
     <string name="pe_gv_ram">内存分配（MB）</string>
     <string name="pe_gv_auto">留空为自动</string>
     <string name="pe_gv_api">图形 API</string>

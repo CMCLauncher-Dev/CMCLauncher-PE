@@ -1,5 +1,6 @@
 package com.movtery.layer_controller.observable
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +13,7 @@ import com.movtery.layer_controller.data.ButtonSize
 import com.movtery.layer_controller.data.VisibilityType
 import com.movtery.layer_controller.event.EventHandler
 
+@Stable
 abstract class ObservableWidget {
 
     var isEditingPos by mutableStateOf(false)

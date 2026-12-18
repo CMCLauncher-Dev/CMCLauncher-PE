@@ -97,6 +97,11 @@ fun computeGameRenderSize(
         val scale = when (rule) {
             ResolutionRule.BALANCED -> cappedRenderScale(screenSize.width, screenSize.height, 900)
             ResolutionRule.PERFORMANCE -> cappedRenderScale(screenSize.width, screenSize.height, 720)
+            ResolutionRule.HIGH_FPS -> {
+                val shortSide = minOf(screenSize.width, screenSize.height)
+                val limit = (shortSide * 0.65f).roundToInt().coerceIn(360, 480)
+                cappedRenderScale(screenSize.width, screenSize.height, limit)
+            }
             else -> percentage / 100f
         }
         IntSize(

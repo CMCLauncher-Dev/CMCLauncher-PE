@@ -230,6 +230,11 @@ void updateWindowSize(void *window) {
 // Pump queued input events to the given window (called per window)
 // 将排队的输入事件泵送到指定窗口（每个窗口调用一次）
 void pojavPumpEvents(void* window) {
+    if (!pojav_environ->shouldUpdateMouse &&
+        !pojav_environ->shouldUpdateMonitorSize &&
+        pojav_environ->outEventIndex == pojav_environ->outTargetIndex) {
+        return;
+    }
     if(pojav_environ->shouldUpdateMouse) {
         pojav_environ->GLFW_invoke_CursorPos(window, floor(pojav_environ->cursorX),
                                              floor(pojav_environ->cursorY));
@@ -272,6 +277,27 @@ void pojavPumpEvents(void* window) {
     // The out target index is updated by the rewinder
 }
 
+JNIEXPORT jboolean JNICALL
+JavaCritical_org_lwjgl_glfw_CallbackBridge_nativeShouldPumpEvents(void) {
+    if (pojav_environ == NULL) return JNI_TRUE;
+    if (atomic_load_explicit(&pojav_environ->eventCounter, memory_order_acquire) != 0) {
+        return JNI_TRUE;
+    }
+    if (pojav_environ->shouldUpdateMonitorSize) return JNI_TRUE;
+    if (pojav_environ->cursorX != pojav_environ->cLastX ||
+        pojav_environ->cursorY != pojav_environ->cLastY) {
+        return JNI_TRUE;
+    }
+    return JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_lwjgl_glfw_CallbackBridge_nativeShouldPumpEvents(
+        __attribute__((unused)) JNIEnv* env,
+        __attribute__((unused)) jclass clazz) {
+    return JavaCritical_org_lwjgl_glfw_CallbackBridge_nativeShouldPumpEvents();
+}
+
 /** Prepare the library for sending out callbacks to all windows */
 // 准备向所有窗口发送回调
 void pojavStartPumping() {
@@ -306,7 +332,11 @@ void pojavStopPumping() {
     pojav_environ->outEventIndex = pojav_environ->outTargetIndex;
 
     // New events may have arrived while pumping, so remove only the difference before the start and end of execution
-    atomic_fetch_sub_explicit(&pojav_environ->eventCounter, pojav_environ->inEventCount, memory_order_acquire);
+    if (pojav_environ->inEventCount != 0) {
+        atomic_fetch_sub_explicit(&pojav_environ->eventCounter,
+                                  pojav_environ->inEventCount,
+                                  memory_order_acquire);
+    }
     // Make sure the next frame won't send mouse updates if it's unnecessary
     pojav_environ->shouldUpdateMouse = false;
     // Only reset the update flag if the monitor size was consumed by pojavStartPumping. This

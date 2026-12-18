@@ -2,6 +2,7 @@ package com.movtery.layer_controller.observable
 
 import android.graphics.Rect
 import android.graphics.Region
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,6 +38,7 @@ import com.movtery.layer_controller.event.EventHandler
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
+@Stable
 class ObservableJoystickData(data: JoystickData) : ObservableWidget() {
     val uuid: String = data.uuid
     var position by mutableStateOf(data.position)
@@ -250,117 +253,108 @@ class ObservableJoystickData(data: JoystickData) : ObservableWidget() {
             while (true) {
                 val event = awaitPointerEvent()
 
-                event.changes
-                    .filter { it.changedToDown() }
-                    .forEach { change ->
-                        val pointerId = change.id
+                for (change in event.changes) {
+                    if (!change.changedToDown() || activePointer != null) continue
+                    val pointerId = change.id
+                    if (pointerEventBus.checkOccupiedPointers(pointerId)) continue
+                    val pos = change.position
+                    if (!backgroundRegion.contains(pos.x.toInt(), pos.y.toInt())) continue
 
-                        if (activePointer == null) {
-                            if (!pointerEventBus.checkOccupiedPointers(pointerId)) {
-                                val pos = change.position
+                    change.consume()
+                    activePointer = pointerId
+                    onOccupiedPointer(pointerId)
+                    lastDragPosition = pos
+                    if (isLocked) isLocked = false
 
-                                if (backgroundRegion.contains(pos.x.toInt(), pos.y.toInt())) {
-                                    change.consume()
-                                    activePointer = pointerId
-                                    onOccupiedPointer(pointerId)
-                                    lastDragPosition = pos
-
-                                    if (isLocked) {
-                                        isLocked = false
-                                    }
-
-                                    if (triggerMode == JoystickTriggerMode.TOUCH) {
-
-                                        val centerPoint = Offset(
-                                            internalRenderSize.width / 2f,
-                                            internalRenderSize.height / 2f
-                                        )
-                                        val bgRadius = minOf(
-                                            internalRenderSize.width,
-                                            internalRenderSize.height
-                                        ) / 2f
-                                        updateJoystickState(
-                                            position = pos,
-                                            centerPoint = centerPoint,
-                                            deadZoneRadius = bgRadius * deadZoneRatio,
-                                            lockThresholdPx = bgRadius * lockThreshold,
-                                            eventHandler = eventHandler
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    if (triggerMode == JoystickTriggerMode.TOUCH) {
+                        val centerPoint = Offset(
+                            internalRenderSize.width / 2f,
+                            internalRenderSize.height / 2f
+                        )
+                        val bgRadius = minOf(
+                            internalRenderSize.width,
+                            internalRenderSize.height
+                        ) / 2f
+                        updateJoystickState(
+                            position = pos,
+                            centerPoint = centerPoint,
+                            deadZoneRadius = bgRadius * deadZoneRatio,
+                            lockThresholdPx = bgRadius * lockThreshold,
+                            eventHandler = eventHandler
+                        )
                     }
-
-                activePointer?.let { pointerId ->
-                    event.changes
-                        .firstOrNull { it.id == pointerId && it.positionChanged() && !it.isConsumed }
-                        ?.let { moveChange ->
-                            val localPos = moveChange.position
-                            val centerPoint = Offset(
-                                internalRenderSize.width / 2f,
-                                internalRenderSize.height / 2f
-                            )
-                            val bgRadius = minOf(internalRenderSize.width, internalRenderSize.height) / 2f
-                            val deadZoneRadius = bgRadius * deadZoneRatio
-                            val lockThresholdPx = bgRadius * lockThreshold
-
-                            lastDragPosition = localPos
-
-                            if (isLocked) isLocked = false
-
-                            updateJoystickState(
-                                position = localPos,
-                                centerPoint = centerPoint,
-                                deadZoneRadius = deadZoneRadius,
-                                lockThresholdPx = lockThresholdPx,
-                                eventHandler = eventHandler
-                            )
-
-                            moveChange.consume()
-                        }
                 }
 
-                event.changes
-                    .filter { it.changedToUpIgnoreConsumed() }
-                    .forEach { change ->
-                        val pointerId = change.id
-                        if (pointerId == activePointer) {
-                            val centerPoint = Offset(
-                                internalRenderSize.width / 2f,
-                                internalRenderSize.height / 2f
-                            )
-                            val bgRadius = minOf(internalRenderSize.width, internalRenderSize.height) / 2f
-                            val deadZoneRadius = bgRadius * deadZoneRatio
-                            val lockThresholdPx = bgRadius * lockThreshold
-
-                            if (canLockState) {
-                                isLocked = true
-                                canLockState = false
-                                val lockPosition = Offset(centerPoint.x, 0f)
-                                updateJoystickState(
-                                    position = lockPosition,
-                                    centerPoint = centerPoint,
-                                    deadZoneRadius = deadZoneRadius,
-                                    lockThresholdPx = lockThresholdPx,
-                                    eventHandler = eventHandler
-                                )
-                            } else {
-                                canLockState = false
-                                isLocked = false
-                                updateJoystickState(
-                                    position = centerPoint,
-                                    centerPoint = centerPoint,
-                                    deadZoneRadius = deadZoneRadius,
-                                    lockThresholdPx = lockThresholdPx,
-                                    eventHandler = eventHandler
-                                )
-                            }
-
-                            activePointer = null
-                            onReleasePointer(pointerId)
+                val pointerId = activePointer
+                if (pointerId != null) {
+                    var moveChange: PointerInputChange? = null
+                    for (change in event.changes) {
+                        if (change.id == pointerId && change.positionChanged() && !change.isConsumed) {
+                            moveChange = change
+                            break
                         }
                     }
+                    val move = moveChange
+                    if (move != null) {
+                        val localPos = move.position
+                        val centerPoint = Offset(
+                            internalRenderSize.width / 2f,
+                            internalRenderSize.height / 2f
+                        )
+                        val bgRadius = minOf(internalRenderSize.width, internalRenderSize.height) / 2f
+                        val deadZoneRadius = bgRadius * deadZoneRatio
+                        val lockThresholdPx = bgRadius * lockThreshold
+
+                        lastDragPosition = localPos
+                        if (isLocked) isLocked = false
+                        updateJoystickState(
+                            position = localPos,
+                            centerPoint = centerPoint,
+                            deadZoneRadius = deadZoneRadius,
+                            lockThresholdPx = lockThresholdPx,
+                            eventHandler = eventHandler
+                        )
+                        move.consume()
+                    }
+                }
+
+                for (change in event.changes) {
+                    if (!change.changedToUpIgnoreConsumed() || change.id != activePointer) continue
+                    val pointerId = change.id
+                    val centerPoint = Offset(
+                        internalRenderSize.width / 2f,
+                        internalRenderSize.height / 2f
+                    )
+                    val bgRadius = minOf(internalRenderSize.width, internalRenderSize.height) / 2f
+                    val deadZoneRadius = bgRadius * deadZoneRatio
+                    val lockThresholdPx = bgRadius * lockThreshold
+
+                    if (canLockState) {
+                        isLocked = true
+                        canLockState = false
+                        val lockPosition = Offset(centerPoint.x, 0f)
+                        updateJoystickState(
+                            position = lockPosition,
+                            centerPoint = centerPoint,
+                            deadZoneRadius = deadZoneRadius,
+                            lockThresholdPx = lockThresholdPx,
+                            eventHandler = eventHandler
+                        )
+                    } else {
+                        canLockState = false
+                        isLocked = false
+                        updateJoystickState(
+                            position = centerPoint,
+                            centerPoint = centerPoint,
+                            deadZoneRadius = deadZoneRadius,
+                            lockThresholdPx = lockThresholdPx,
+                            eventHandler = eventHandler
+                        )
+                    }
+
+                    activePointer = null
+                    onReleasePointer(pointerId)
+                }
             }
         }
     }

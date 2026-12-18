@@ -8,5 +8,6 @@ enum class ResolutionRule(val nameRes: Int) {
 
     CUSTOM(R.string.generic_custom),
     BALANCED(R.string.pe_resolution_balanced),
-    PERFORMANCE(R.string.pe_resolution_performance)
+    PERFORMANCE(R.string.pe_resolution_performance),
+    HIGH_FPS(R.string.pe_resolution_high_fps)
 }

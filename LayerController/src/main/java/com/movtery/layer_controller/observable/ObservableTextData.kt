@@ -1,5 +1,6 @@
 package com.movtery.layer_controller.observable
 
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +11,7 @@ import com.movtery.layer_controller.data.VisibilityType
 import com.movtery.layer_controller.data.cloneNew
 import com.movtery.layer_controller.event.EventHandler
 
+@Stable
 open class ObservableTextData(data: TextData) : ObservableWidget() {
     val text = ObservableTranslatableString(data.text)
     val uuid: String = data.uuid

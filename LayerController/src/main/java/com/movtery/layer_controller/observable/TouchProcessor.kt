@@ -10,11 +10,11 @@ class TouchProcessor(
     private val widgetPosition: (ObservableWidget) -> Offset,
 ) {
 
-    private val hitTest: (widget: ObservableWidget, position: Offset) -> Boolean = { widget, position ->
+    private fun hitTest(widget: ObservableWidget, position: Offset): Boolean {
         val size = widget.internalRenderSize
         val offset = widgetPosition(widget)
-        position.x in offset.x..(offset.x + size.width) &&
-                position.y in offset.y..(offset.y + size.height)
+        return position.x >= offset.x && position.x <= offset.x + size.width &&
+            position.y >= offset.y && position.y <= offset.y + size.height
     }
 
     fun processFrame(
@@ -25,45 +25,45 @@ class TouchProcessor(
         consumeEvent: (PointerInputChange) -> Unit,
         markPointerAsMoveOnly: (PointerId) -> Unit,
     ) {
-        val pointerId = change.id
-        val position = change.position
+        val targets = ArrayList<ObservableWidget>()
+        for (widget in visibleWidgets) {
+            if (collectUntilBlocked(widget, change.position, targets)) break
+        }
+        processTargets(session, change, targets, allLayers, consumeEvent, markPointerAsMoveOnly)
+    }
 
-        val targets = findTargets(visibleWidgets, position)
-        handleOutOfBounds(session, pointerId, position, allLayers)
+    internal fun processTargets(
+        session: PointerEventBus,
+        change: PointerInputChange,
+        targets: List<ObservableWidget>,
+        allLayers: List<ObservableControlLayer>,
+        consumeEvent: (PointerInputChange) -> Unit,
+        markPointerAsMoveOnly: (PointerId) -> Unit,
+    ) {
+        val pointerId = change.id
+        val activeWidgets = handleOutOfBounds(session, pointerId, change.position, allLayers)
 
         routeToTargets(
             session = session,
             change = change,
             pointerId = pointerId,
             targets = targets,
+            activeWidgets = activeWidgets,
             allLayers = allLayers,
             consumeEvent = consumeEvent,
             markPointerAsMoveOnly = markPointerAsMoveOnly,
         )
     }
 
-    private fun findTargets(
-        visibleWidgets: List<ObservableWidget>,
+    internal fun collectUntilBlocked(
+        widget: ObservableWidget,
         position: Offset,
-    ): List<ObservableWidget> {
-        var hitList: MutableList<ObservableWidget>? = null
-        var deepIndex = -1
-
-        for (widget in visibleWidgets) {
-            if (!widget.canTouch() || !hitTest(widget, position)) continue
-            val list = hitList ?: mutableListOf<ObservableWidget>().also { hitList = it }
-            list.add(widget)
-
-            if (deepIndex == -1 && widget.supportsDeepTouchDetection()) deepIndex = list.lastIndex
-        }
-
-        val hits = hitList ?: return emptyList()
-        if (deepIndex == -1) return hits
-
-        for (i in hits.lastIndex downTo deepIndex) {
-            if (i > deepIndex || hits[i].canProcess()) hits.removeAt(i)
-        }
-        return hits
+        targets: MutableList<ObservableWidget>,
+    ): Boolean {
+        if (!widget.canTouch() || !hitTest(widget, position)) return false
+        val blocked = widget.supportsDeepTouchDetection()
+        if (!blocked || !widget.canProcess()) targets.add(widget)
+        return blocked
     }
 
     private fun handleOutOfBounds(
@@ -71,9 +71,14 @@ class TouchProcessor(
         pointerId: PointerId,
         position: Offset,
         allLayers: List<ObservableControlLayer>,
-    ) {
+    ): List<ObservableWidget> {
         val widgets = session.activeWidgets(pointerId)
-        if (widgets.isEmpty()) return
+        if (widgets.isEmpty()) return widgets
+
+        if (widgets.none { it.behavior.releaseOnOutOfBounds }) {
+            if (session.isInSwipeChain(pointerId)) session.exitSwipeChain(pointerId)
+            return widgets
+        }
 
         val backInBounds = mutableListOf<ObservableWidget>()
         val removed = mutableListOf<ObservableWidget>()
@@ -90,26 +95,23 @@ class TouchProcessor(
             }
         }
 
-        if (removed.isNotEmpty()) {
+        val activeWidgets = if (removed.isNotEmpty()) {
             session.setActiveWidgets(pointerId, widgets - removed)
+            session.activeWidgets(pointerId)
+        } else {
+            widgets
         }
 
         for (widget in backInBounds) {
             widget.onPointerBackInBounds(eventHandler, allLayers)
         }
 
-        val currentWidgets = session.activeWidgets(pointerId)
-        if (
-            currentWidgets.isEmpty() &&
-
-            widgets.any { it.behavior is InteractionBehavior.Swipable }
-        ) {
+        if (activeWidgets.isNotEmpty()) {
+            if (session.isInSwipeChain(pointerId)) session.exitSwipeChain(pointerId)
+        } else if (widgets.any { it.behavior is InteractionBehavior.Swipable }) {
             session.enterSwipeChain(pointerId)
         }
-
-        if (currentWidgets.isNotEmpty() && session.isInSwipeChain(pointerId)) {
-            session.exitSwipeChain(pointerId)
-        }
+        return activeWidgets
     }
 
     private fun routeToTargets(
@@ -117,13 +119,12 @@ class TouchProcessor(
         change: PointerInputChange,
         pointerId: PointerId,
         targets: List<ObservableWidget>,
+        activeWidgets: List<ObservableWidget>,
         allLayers: List<ObservableControlLayer>,
         consumeEvent: (PointerInputChange) -> Unit,
         markPointerAsMoveOnly: (PointerId) -> Unit,
     ) {
         if (targets.isEmpty()) return
-
-        val activeWidgets = session.activeWidgets(pointerId)
 
         for (target in targets) {
             if (target.canProcess()) return

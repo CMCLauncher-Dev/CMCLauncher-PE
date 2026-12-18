@@ -42,6 +42,7 @@ public class CallbackBridge {
     public static native boolean nativeSetInputReady(boolean ready);
     public static native String nativeClipboard(int action, byte[] copy);
     public static native void nativeSetGrabbing(boolean grab);
+    public static native boolean nativeShouldPumpEvents();
     public static native boolean nativeNotifyLauncher(int type, int... action);
     public static native boolean nativeEnableGamepadDirectInput();
     public static native ByteBuffer nativeCreateGamepadButtonBuffer();

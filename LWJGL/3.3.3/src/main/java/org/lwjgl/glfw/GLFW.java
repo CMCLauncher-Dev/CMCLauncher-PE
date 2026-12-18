@@ -1116,9 +1116,16 @@ public class GLFW
         }
 
         if(mGLFWInputPumping) return;
+        if (!CallbackBridge.nativeShouldPumpEvents()) return;
         mGLFWInputPumping = true;
         callV(Functions.StartPumping);
-        for (Long ptr : mGLFWWindowMap.keySet()) callJV(ptr, Functions.PumpEvents);
+        if (mGLFWWindowMap.size() == 1) {
+            callJV(mGLFWWindowMap.keyAt(0), Functions.PumpEvents);
+        } else if (mGLFWWindowMap.size() > 1) {
+            for (Long ptr : mGLFWWindowMap.keySet()) {
+                callJV(ptr, Functions.PumpEvents);
+            }
+        }
         callV(Functions.StopPumping);
         mGLFWInputPumping = false;
     }

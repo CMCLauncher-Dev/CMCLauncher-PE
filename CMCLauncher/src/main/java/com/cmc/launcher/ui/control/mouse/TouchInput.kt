@@ -171,99 +171,95 @@ fun TouchpadLayout(
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
-                                event.changes
-                                    .filter { it.changedToDown() }
-                                    .forEach { change ->
-                                        if (change.type != PointerType.Touch) {
-                                            return@forEach
-                                        }
+                                for (change in event.changes) {
+                                    if (!change.changedToDown()) continue
+                                    if (change.type != PointerType.Touch) continue
+                                    if (isHalfScreenBlocked(currentTouchBlockMode, currentCursorMode, change.position, size.width)) continue
 
-                                        if (isHalfScreenBlocked(currentTouchBlockMode, currentCursorMode, change.position, size.width)) {
-                                            return@forEach
-                                        }
+                                    currentOnTouch()
 
-                                        currentOnTouch()
+                                    val pointerId = change.id
 
-                                        val pointerId = change.id
+                                    val isMoveOnly = isMoveOnlyPointer(pointerId)
 
-                                        val isMoveOnly = isMoveOnlyPointer(pointerId)
+                                    if (isMoveOnly) {
 
-                                        if (isMoveOnly) {
-
-                                            if (activePointer == null) {
-                                                activePointer = pointerId
-                                                dragStates[pointerId] = DragState(startPosition = change.position)
-                                            } else {
-
-                                                moveOnlyPointers.add(pointerId)
-                                            }
-                                        } else if (activePointer == null && !change.isConsumed) {
-
-                                            if (pointerId !in occupiedPointers) {
-                                                onOccupiedPointer(pointerId)
-                                                occupiedPointers.add(pointerId)
-                                            }
-
+                                        if (activePointer == null) {
                                             activePointer = pointerId
-                                            activePointerDownTime = change.uptimeMillis
+                                            dragStates[pointerId] = DragState(startPosition = change.position)
+                                        } else {
 
-                                            dragStates[pointerId] =
-                                                DragState(startPosition = change.position)
+                                            moveOnlyPointers.add(pointerId)
+                                        }
+                                    } else if (activePointer == null && !change.isConsumed) {
 
-                                            if (currentControlMode == MouseControlMode.SLIDE && currentEnableMouseClick) {
-                                                longPressJobs[pointerId] = launch {
+                                        if (pointerId !in occupiedPointers) {
+                                            onOccupiedPointer(pointerId)
+                                            occupiedPointers.add(pointerId)
+                                        }
 
-                                                    val timeout =
-                                                        if (currentLongPressTimeoutMillis > 0) {
-                                                            currentLongPressTimeoutMillis
-                                                        } else {
-                                                            viewConfiguration.longPressTimeoutMillis
-                                                        }
-                                                    delay(timeout.milliseconds)
+                                        activePointer = pointerId
+                                        activePointerDownTime = change.uptimeMillis
 
-                                                    if (activePointer == pointerId && dragStates[pointerId]?.isDragging != true) {
-                                                        dragStates[pointerId]?.longPressTriggered = true
-                                                        currentOnLongPress()
+                                        dragStates[pointerId] =
+                                            DragState(startPosition = change.position)
+
+                                        if (currentControlMode == MouseControlMode.SLIDE && currentEnableMouseClick) {
+                                            longPressJobs[pointerId] = launch {
+
+                                                val timeout =
+                                                    if (currentLongPressTimeoutMillis > 0) {
+                                                        currentLongPressTimeoutMillis
+                                                    } else {
+                                                        viewConfiguration.longPressTimeoutMillis
                                                     }
+                                                delay(timeout.milliseconds)
+
+                                                if (activePointer == pointerId && dragStates[pointerId]?.isDragging != true) {
+                                                    dragStates[pointerId]?.longPressTriggered = true
+                                                    currentOnLongPress()
                                                 }
                                             }
+                                        }
 
-                                            if (currentControlMode == MouseControlMode.CLICK) {
+                                        if (currentControlMode == MouseControlMode.CLICK) {
 
-                                                currentOnPointerMove(change.position, false)
-                                            }
-                                        } else if (currentEnableScrollGesture && scrollGesturePointers.isEmpty() && !change.isConsumed) {
+                                            currentOnPointerMove(change.position, false)
+                                        }
+                                    } else if (currentEnableScrollGesture && scrollGesturePointers.isEmpty() && !change.isConsumed) {
 
-                                            activePointer?.takeIf { it != pointerId }?.let { first ->
-                                                if (!isMoveOnlyPointer(first)
-                                                    && change.uptimeMillis - activePointerDownTime <= SCROLL_GESTURE_DOWN_WINDOW_MILLIS
-                                                    && dragStates[first]?.let { !it.isDragging && !it.longPressTriggered } == true
-                                                ) {
-                                                    longPressJobs.remove(first)?.cancel()
+                                        activePointer?.takeIf { it != pointerId }?.let { first ->
+                                            if (!isMoveOnlyPointer(first)
+                                                && change.uptimeMillis - activePointerDownTime <= SCROLL_GESTURE_DOWN_WINDOW_MILLIS
+                                                && dragStates[first]?.let { !it.isDragging && !it.longPressTriggered } == true
+                                            ) {
+                                                longPressJobs.remove(first)?.cancel()
 
-                                                    dragStates[first]?.isDragging = true
+                                                dragStates[first]?.isDragging = true
 
-                                                    if (pointerId !in occupiedPointers) {
-                                                        onOccupiedPointer(pointerId)
-                                                        occupiedPointers.add(pointerId)
-                                                    }
-                                                    scrollGesturePointers.add(first)
-                                                    scrollGesturePointers.add(pointerId)
-                                                    scrollGestureActive = true
-                                                    scrollGestureRemainder = Offset.Zero
+                                                if (pointerId !in occupiedPointers) {
+                                                    onOccupiedPointer(pointerId)
+                                                    occupiedPointers.add(pointerId)
                                                 }
+                                                scrollGesturePointers.add(first)
+                                                scrollGesturePointers.add(pointerId)
+                                                scrollGestureActive = true
+                                                scrollGestureRemainder = Offset.Zero
                                             }
                                         }
                                     }
+                                }
 
                                 if (scrollGestureActive) {
                                     var deltaSum = Offset.Zero
-                                    event.changes
-                                        .filter { it.id in scrollGesturePointers && it.positionChanged() && !it.isConsumed }
-                                        .forEach { change ->
-                                            deltaSum += change.positionChange()
-                                            change.consume()
-                                        }
+                                    for (change in event.changes) {
+                                        if (change.id !in scrollGesturePointers ||
+                                            !change.positionChanged() ||
+                                            change.isConsumed
+                                        ) continue
+                                        deltaSum += change.positionChange()
+                                        change.consume()
+                                    }
 
                                     if (deltaSum != Offset.Zero) {
                                         val scaled = deltaSum / scrollGesturePointers.size.coerceAtLeast(1).toFloat()
@@ -334,66 +330,67 @@ fun TouchpadLayout(
                                         }
                                 }
 
-                                event.changes
-                                    .filter { moveOnlyPointers.contains(it.id) && it.positionChanged() && !it.isConsumed }
-                                    .forEach { moveChange ->
-                                        val pointerId = moveChange.id
-                                        val dragState = dragStates[pointerId]
-                                        if (dragState != null) {
-                                            dragState.isDragging = true
-                                            val delta = moveChange.positionChange()
-                                            currentOnPointerMove(delta, true)
-                                            moveChange.consume()
-                                        }
+                                for (moveChange in event.changes) {
+                                    if (moveChange.id !in moveOnlyPointers ||
+                                        !moveChange.positionChanged() ||
+                                        moveChange.isConsumed
+                                    ) continue
+                                    val pointerId = moveChange.id
+                                    val dragState = dragStates[pointerId]
+                                    if (dragState != null) {
+                                        dragState.isDragging = true
+                                        val delta = moveChange.positionChange()
+                                        currentOnPointerMove(delta, true)
+                                        moveChange.consume()
                                     }
+                                }
 
-                                event.changes
-                                    .filter { it.changedToUpIgnoreConsumed() }
-                                    .forEach { change ->
-                                        val pointerId = change.id
+                                for (change in event.changes) {
+                                    if (!change.changedToUpIgnoreConsumed()) continue
+                                    val pointerId = change.id
 
-                                        val isMoveOnly = isMoveOnlyPointer(pointerId)
+                                    val isMoveOnly = isMoveOnlyPointer(pointerId)
 
-                                        longPressJobs.remove(pointerId)?.cancel()
-                                        val dragState = dragStates.remove(pointerId)
+                                    longPressJobs.remove(pointerId)?.cancel()
+                                    val dragState = dragStates.remove(pointerId)
 
-                                        if (pointerId in scrollGesturePointers) {
+                                    if (pointerId in scrollGesturePointers) {
 
-                                            scrollGesturePointers.remove(pointerId)
-                                            scrollGestureActive = false
-                                            if (pointerId == activePointer) {
-                                                activePointer = null
-                                            }
-                                        } else if (pointerId == activePointer) {
-                                            if (!isMoveOnly) {
-                                                if (dragState?.longPressTriggered == true) {
-                                                    currentOnLongPressEnd()
-                                                } else {
-                                                    when (currentControlMode) {
-                                                        MouseControlMode.SLIDE -> {
-                                                            if (currentEnableMouseClick && dragState?.isDragging != true) {
-                                                                currentOnTap(change.position)
-                                                            }
-                                                        }
-
-                                                        MouseControlMode.CLICK -> {
-
+                                        scrollGesturePointers.remove(pointerId)
+                                        scrollGestureActive = false
+                                        if (pointerId == activePointer) {
+                                            activePointer = null
+                                        }
+                                    } else if (pointerId == activePointer) {
+                                        if (!isMoveOnly) {
+                                            if (dragState?.longPressTriggered == true) {
+                                                currentOnLongPressEnd()
+                                            } else {
+                                                when (currentControlMode) {
+                                                    MouseControlMode.SLIDE -> {
+                                                        if (currentEnableMouseClick && dragState?.isDragging != true) {
                                                             currentOnTap(change.position)
                                                         }
                                                     }
+
+                                                    MouseControlMode.CLICK -> {
+
+                                                        currentOnTap(change.position)
+                                                    }
                                                 }
                                             }
-
-                                            activePointer = null
                                         }
 
-                                        moveOnlyPointers.remove(pointerId)
-
-                                        if (!isMoveOnly && pointerId in occupiedPointers) {
-                                            occupiedPointers.remove(pointerId)
-                                            onReleasePointer(pointerId)
-                                        }
+                                        activePointer = null
                                     }
+
+                                    moveOnlyPointers.remove(pointerId)
+
+                                    if (!isMoveOnly && pointerId in occupiedPointers) {
+                                        occupiedPointers.remove(pointerId)
+                                        onReleasePointer(pointerId)
+                                    }
+                                }
 
                                 if (!event.changes.any { it.pressed }) {
                                     resetTouchState()

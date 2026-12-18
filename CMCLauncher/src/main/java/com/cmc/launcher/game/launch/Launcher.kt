@@ -430,8 +430,12 @@ abstract class Launcher(
         args.add("-Dorg.lwjgl.spvc.libname=spirv-cross-c-shared")
 
         args.add("-Dorg.lwjgl.system.allocator=system")
-
         args.add("-XX:ActiveProcessorCount=${java.lang.Runtime.getRuntime().availableProcessors()}")
+        if (is64BitsDevice && args.none { it.startsWith("-XX:+Use") && it.endsWith("GC") }) {
+            args.add("-XX:+UseG1GC")
+            args.add("-XX:MaxGCPauseMillis=40")
+            args.add("-XX:+ParallelRefProcEnabled")
+        }
     }
 
     /**

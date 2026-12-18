@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
@@ -26,7 +27,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.fastForEach
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.movtery.layer_controller.data.HideLayerWhen
 import com.movtery.layer_controller.data.VisibilityType
@@ -36,6 +36,7 @@ import com.movtery.layer_controller.layout.TextButton
 import com.movtery.layer_controller.observable.ObservableButtonStyle
 import com.movtery.layer_controller.observable.ObservableControlLayer
 import com.movtery.layer_controller.observable.ObservableControlLayout
+import com.movtery.layer_controller.observable.ObservableJoystickData
 import com.movtery.layer_controller.observable.ObservableJoystickStyle
 import com.movtery.layer_controller.observable.ObservableWidget
 import com.movtery.layer_controller.observable.PointerEventBus
@@ -145,6 +146,7 @@ private fun BoxWithConstraintsScope.BaseControlBoxLayout(
     Box(
         modifier = modifier
             .pointerInput(reversedLayers, hideLayerWhen) {
+                val targets = ArrayList<ObservableWidget>(4)
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(pass = PointerEventPass.Initial)
@@ -164,16 +166,18 @@ private fun BoxWithConstraintsScope.BaseControlBoxLayout(
                                 return@forEach
                             }
 
-                            val visibleWidgets = collectVisibleWidgets(
+                            val processor = currentTouchProcessor
+                            processor.collectTargets(
                                 layers = layers,
                                 hideLayerWhen = currentHideLayerWhen,
                                 isCursorGrabbing = currentIsCursorGrabbing,
+                                position = change.position,
+                                targets = targets,
                             )
-
-                            currentTouchProcessor.processFrame(
+                            processor.processTargets(
                                 session = pointerEventBus,
                                 change = change,
-                                visibleWidgets = visibleWidgets,
+                                targets = targets,
                                 allLayers = reversedLayers,
                                 consumeEvent = { it.consume() },
                                 markPointerAsMoveOnly = currentMarkPointerAsMoveOnly,
@@ -202,6 +206,8 @@ private fun BoxWithConstraintsScope.BaseControlBoxLayout(
     }
 }
 
+private val emptyWidgetsProvider: () -> List<ObservableWidget> = { emptyList() }
+
 @Composable
 private fun ControlsRendererLayer(
     isDark: Boolean,
@@ -217,62 +223,70 @@ private fun ControlsRendererLayer(
     onOccupiedPointer: (PointerId) -> Unit,
     onReleasePointer: (PointerId) -> Unit
 ) {
+    val styleLookup = remember(styles) { styles.associateBy { it.uuid } }
+    val visibleWidgets = ArrayList<ObservableWidget>()
+    layers.forEach { layer ->
+        val layerVisibility = checkLayerVisibility(
+            layer = layer,
+            hideLayerWhen = hideLayerWhen,
+            isCursorGrabbing = isCursorGrabbing,
+            visibilityType = layer.visibilityType
+        )
+        val normalButtons by layer.normalButtons.collectAsStateWithLifecycle()
+        val textBoxes by layer.textBoxes.collectAsStateWithLifecycle()
+        val joystickButtons by layer.joystickButtons.collectAsStateWithLifecycle()
+        if (!layerVisibility) return@forEach
+
+        textBoxes.forEach { data ->
+            if (checkVisibility(isCursorGrabbing, data.onCheckVisibilityType())) {
+                visibleWidgets.add(data)
+            }
+        }
+        normalButtons.forEach { data ->
+            if (checkVisibility(isCursorGrabbing, data.onCheckVisibilityType())) {
+                visibleWidgets.add(data)
+            }
+        }
+        joystickButtons.forEach { data ->
+            if (checkVisibility(isCursorGrabbing, data.onCheckVisibilityType())) {
+                visibleWidgets.add(data)
+            }
+        }
+    }
+
+    val controlsAlpha = opacity()
     Layout(
-        modifier = Modifier.alpha(alpha = opacity()),
+        modifier = if (controlsAlpha < 1f) Modifier.alpha(controlsAlpha) else Modifier,
         content = {
-
-            layers.forEach { layer ->
-                val layerVisibility = checkLayerVisibility(
-                    layer = layer,
-                    hideLayerWhen = hideLayerWhen,
-                    isCursorGrabbing = isCursorGrabbing,
-                    visibilityType = layer.visibilityType
-                )
-                val normalButtons by layer.normalButtons.collectAsStateWithLifecycle()
-                val textBoxes by layer.textBoxes.collectAsStateWithLifecycle()
-                val joystickButtons by layer.joystickButtons.collectAsStateWithLifecycle()
-
-                textBoxes.forEach { data ->
-                    TextButton(
-                        isEditMode = false,
-                        data = data,
-                        allStyles = styles,
-                        screenSize = screenSize,
-                        isDark = isDark,
-                        visible = layerVisibility && checkVisibility(isCursorGrabbing, data.visibilityType),
-                        getOtherWidgets = { emptyList() },
-                        snapThresholdValue = 4.dp,
-                        eventHandler = eventHandler
-                    )
-                }
-
-                normalButtons.forEach { data ->
-                    TextButton(
-                        isEditMode = false,
-                        data = data,
-                        allStyles = styles,
-                        screenSize = screenSize,
-                        isDark = isDark,
-                        visible = layerVisibility && checkVisibility(isCursorGrabbing, data.visibilityType),
-                        getOtherWidgets = { emptyList() },
-                        snapThresholdValue = 4.dp,
-                        eventHandler = eventHandler
-                    )
-                }
-
-                joystickButtons.forEach { data ->
-                    JoystickWidgetRenderer(
-                        data = data,
-                        joystickStyles = joystickStyles,
-                        screenSize = screenSize,
-                        isDark = isDark,
-                        visible = layerVisibility && checkVisibility(isCursorGrabbing, data.visibilityType),
-                        pointerEventBus = pointerEventBus,
-                        eventHandler = eventHandler,
-                        reversedLayers = layers,
-                        onOccupiedPointer = onOccupiedPointer,
-                        onReleasePointer = onReleasePointer
-                    )
+            visibleWidgets.forEach { data ->
+                key(data) {
+                    if (data is ObservableJoystickData) {
+                        JoystickWidgetRenderer(
+                            data = data,
+                            joystickStyles = joystickStyles,
+                            screenSize = screenSize,
+                            isDark = isDark,
+                            visible = true,
+                            pointerEventBus = pointerEventBus,
+                            eventHandler = eventHandler,
+                            reversedLayers = layers,
+                            onOccupiedPointer = onOccupiedPointer,
+                            onReleasePointer = onReleasePointer
+                        )
+                    } else {
+                        TextButton(
+                            isEditMode = false,
+                            data = data,
+                            allStyles = styles,
+                            styleLookup = styleLookup,
+                            screenSize = screenSize,
+                            isDark = isDark,
+                            visible = true,
+                            getOtherWidgets = emptyWidgetsProvider,
+                            snapThresholdValue = 4.dp,
+                            eventHandler = eventHandler
+                        )
+                    }
                 }
             }
         }
@@ -280,70 +294,45 @@ private fun ControlsRendererLayer(
         val placeables = measurables.map { measurable ->
             measurable.measure(constraints)
         }
-
-        var index = 0
-        fun ObservableWidget.putSize() {
+        visibleWidgets.forEachIndexed { index, data ->
             if (index < placeables.size) {
                 val placeable = placeables[index]
-                this.internalRenderSize = IntSize(placeable.width, placeable.height)
-                index++
+                data.internalRenderSize = IntSize(placeable.width, placeable.height)
             }
         }
-
-        layers.fastForEach { layer ->
-            layer.textBoxes.value.fastForEach { it.putSize() }
-            layer.normalButtons.value.fastForEach { it.putSize() }
-            layer.joystickButtons.value.fastForEach { it.putSize() }
-        }
-
         layout(constraints.maxWidth, constraints.maxHeight) {
-            var placeableIndex = 0
-            fun ObservableWidget.place() {
-                if (placeableIndex < placeables.size) {
-                    val placeable = placeables[placeableIndex]
-                    val position = getWidgetPosition(
-                        data = this,
-                        widgetSize = IntSize(placeable.width, placeable.height),
-                        screenSize = screenSize
-                    )
-                    placeable.place(position.x.toInt(), position.y.toInt())
-                    placeableIndex++
-                }
-            }
-
-            layers.fastForEach { layer ->
-                layer.textBoxes.value.fastForEach { it.place() }
-                layer.normalButtons.value.fastForEach { it.place() }
-                layer.joystickButtons.value.fastForEach { it.place() }
+            placeables.forEachIndexed { index, placeable ->
+                val data = visibleWidgets.getOrNull(index) ?: return@forEachIndexed
+                val position = getWidgetPosition(
+                    data = data,
+                    widgetSize = IntSize(placeable.width, placeable.height),
+                    screenSize = screenSize
+                )
+                placeable.place(position.x.toInt(), position.y.toInt())
             }
         }
     }
 }
 
-private fun collectVisibleWidgets(
+private fun TouchProcessor.collectTargets(
     layers: List<ObservableControlLayer>,
     hideLayerWhen: HideLayerWhen,
     isCursorGrabbing: Boolean,
-): List<ObservableWidget> {
-    return layers
-        .filter { layer ->
-            checkLayerVisibility(
-                layer = layer,
-                hideLayerWhen = hideLayerWhen,
-                isCursorGrabbing = isCursorGrabbing,
-                visibilityType = layer.visibilityType,
-            )
-        }
-        .flatMap { layer ->
+    position: Offset,
+    targets: MutableList<ObservableWidget>,
+) {
+    targets.clear()
+    for (layerIndex in layers.indices) {
+        val layer = layers[layerIndex]
+        if (!checkLayerVisibility(layer, hideLayerWhen, isCursorGrabbing, layer.visibilityType)) continue
 
-            layer.normalButtons.value.reversed()
+        val buttons = layer.normalButtons.value
+        for (index in buttons.lastIndex downTo 0) {
+            val widget = buttons[index]
+            if (!checkVisibility(isCursorGrabbing, widget.onCheckVisibilityType())) continue
+            if (collectUntilBlocked(widget, position, targets)) return
         }
-        .filter { widget ->
-            widget.canTouch() && checkVisibility(
-                isCursorGrabbing = isCursorGrabbing,
-                visibilityType = widget.onCheckVisibilityType()
-            )
-        }
+    }
 }
 
 private fun checkLayerVisibility(
