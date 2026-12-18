@@ -4,9 +4,15 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the version already committed on main
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -77,10 +83,6 @@ jobs:
           sdkmanager --install "platforms;android-37.0" "platforms;android-37.2" "build-tools;36.0.0" "ndk;25.2.9519653"
           printf 'ANDROID_NDK_HOME=%s/ndk/25.2.9519653\n' "$ANDROID_HOME" >> "$GITHUB_ENV"
 
-      - name: Bump launcher version
-        if: ${{ !contains(github.event.head_commit.message, '[build-only]') }}
-        run: bash .github/scripts/bump-version.sh
-
       - name: Read launcher version
         run: |
           version=$(grep -m1 '^launcher_version_name=' gradle.properties | cut -d= -f2)
@@ -145,21 +147,35 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: ${{ !contains(github.event.head_commit.message, '[build-only]') && !contains(github.event.head_commit.message, '[auto-bump]') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      contents: write
+    concurrency:
+      group: cmc-pe-release
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
 
-      - name: Bump launcher version
-        run: bash .github/scripts/bump-version.sh
 
       - name: Read launcher version
         run: |
           version=$(grep -m1 '^launcher_version_name=' gradle.properties | cut -d= -f2)
           echo "LAUNCHER_VERSION=${version}" >> "$GITHUB_ENV"
           echo "Launcher version: ${version}"
+
+      - name: Verify the version tag is unused
+        run: |
+          git check-ref-format "refs/tags/v$LAUNCHER_VERSION"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$LAUNCHER_VERSION"; then
+            echo "::error::Release tag v$LAUNCHER_VERSION already exists"
+            exit 1
+          else
+            result=$?
+            if [ "$result" -ne 2 ]; then exit "$result"; fi
+          fi
 
       - name: Collect APKs
         uses: actions/download-artifact@v4
@@ -234,11 +250,3 @@ jobs:
       #         --no-progress \
       #         --no-cli-pager || exit 1
       #     done
-
-      - name: Commit bumped launcher version
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gradle.properties
-          git diff --cached --quiet || git commit -m "[auto-bump] Bump launcher version to ${LAUNCHER_VERSION}"
-          git push origin HEAD:main
