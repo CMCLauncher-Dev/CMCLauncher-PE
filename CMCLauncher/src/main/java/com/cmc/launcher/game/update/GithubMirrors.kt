@@ -27,9 +27,9 @@ object GithubMirrors {
         GithubMirror("gh.xx9527.cn", "gh.xx9527.cn", "https://gh.xx9527.cn/")
     )
     val all: List<GithubMirror> = listOf(official) + mirrors
-
     fun byKey(key: String): GithubMirror? = all.firstOrNull { it.key == key }
-
+    fun canAccelerate(url: String): Boolean =
+        url.startsWith("https://github.com/") && url.contains("/releases/download/")
     fun defaultOrder(): List<GithubMirror> =
         if (isChinaMainland()) mirrors + official else all
 }
@@ -62,5 +62,11 @@ object GithubSourceRankingPolicy {
             usable = usable.sortedWith(fastestFirst),
             rejected = rejected.sortedBy { it.source.key }
         )
+    }
+    fun ordered(ranking: GithubSourceRanking, fallback: List<GithubMirror>): List<GithubMirror> {
+        val result = LinkedHashMap<String, GithubMirror>()
+        ranking.usable.forEach { result[it.source.key] = it.source }
+        fallback.forEach { result.putIfAbsent(it.key, it) }
+        return result.values.toList()
     }
 }

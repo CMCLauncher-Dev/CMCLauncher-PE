@@ -43,7 +43,7 @@
     <string name="pe_mirror_in_use">In use</string>
     <string name="pe_mirror_switch">Switch</string>
     <string name="pe_github_section_title">GitHub download source</string>
-    <string name="pe_github_section_caption">Source for GitHub update checks and launcher APK downloads</string>
+    <string name="pe_github_section_caption">Source for launcher APK downloads; update metadata always comes from the official API</string>
     <string name="pe_github_auto_title">Automatic speed test</string>
     <string name="pe_github_official_title">Official GitHub</string>
     <string name="pe_github_auto_speed_test_title">Test before downloading</string>

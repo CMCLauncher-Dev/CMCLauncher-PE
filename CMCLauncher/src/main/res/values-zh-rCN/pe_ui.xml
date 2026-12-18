@@ -43,7 +43,7 @@
     <string name="pe_mirror_in_use">使用中</string>
     <string name="pe_mirror_switch">切换</string>
     <string name="pe_github_section_title">GitHub 下载源</string>
-    <string name="pe_github_section_caption">启动器更新检查与 APK 下载使用的 GitHub 线路</string>
+    <string name="pe_github_section_caption">启动器 APK 下载使用的 GitHub 线路，更新信息始终来自官方 API</string>
     <string name="pe_github_auto_title">自动选择（测速）</string>
     <string name="pe_github_official_title">GitHub 官方源</string>
     <string name="pe_github_auto_speed_test_title">下载前自动测速</string>

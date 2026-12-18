@@ -86,8 +86,8 @@ object UpdateChecker {
                     firstError = firstError ?: error
                     continue
                 }
-                connection.connectTimeout = 8_000
-                connection.readTimeout = 8_000
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 15_000
                 connection.setRequestProperty("Accept", "application/vnd.github+json")
                 connection.setRequestProperty("User-Agent", "CMCLauncher")
                 try {

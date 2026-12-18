@@ -7,6 +7,9 @@ object GithubMirrorSelector {
         originalUrl: String,
         allowSpeedTest: Boolean = true
     ): List<GithubMirror> {
+        if (!GithubMirrors.canAccelerate(originalUrl)) {
+            return listOf(GithubMirrors.official)
+        }
         val configured = AllSettings.githubDownloadSource.getValue()
         if (configured == GithubMirrors.OFFICIAL_KEY) {
             return listOf(GithubMirrors.official)
@@ -18,7 +21,7 @@ object GithubMirrorSelector {
         if (allowSpeedTest && AllSettings.githubAutoSpeedTest.getValue()) {
             val ranking = GithubMirrorProbe.ranked()
             if (ranking.usable.isNotEmpty()) {
-                return ranking.usable.map { it.source }
+                return GithubSourceRankingPolicy.ordered(ranking, GithubMirrors.defaultOrder())
             }
         }
         return GithubMirrors.defaultOrder()

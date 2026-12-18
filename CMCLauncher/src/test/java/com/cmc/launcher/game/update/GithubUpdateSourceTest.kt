@@ -53,12 +53,41 @@ class GithubUpdateSourceTest {
     }
 
     @Test
-    fun allRejectedLeavesNoDownloadCandidates() {
+    fun allRejectedLeavesOnlyFallbackCandidates() {
         val ranking = GithubSourceRankingPolicy.rank(
             listOf(candidate("timeout", error = "Timeout"), candidate("missing", error = "HTTP 404"))
         )
         assertFalse(ranking.usable.isNotEmpty())
         assertTrue(ranking.remaining(emptySet()).isEmpty())
+        val fallback = listOf(
+            GithubMirror("official", "GitHub", null),
+            GithubMirror("timeout", "timeout", "https://timeout/")
+        )
+        assertEquals(
+            listOf("official", "timeout"),
+            GithubSourceRankingPolicy.ordered(ranking, fallback).map { it.key }
+        )
+    }
+
+    @Test
+    fun usableSourcesStayFirstAndRejectedSourcesRemainFallbacks() {
+        val ranking = GithubSourceRankingPolicy.rank(
+            listOf(
+                candidate("fast", speed = 900, latency = 50),
+                candidate("slow", speed = 10, latency = 5),
+                candidate("blocked", error = "HTTP 403")
+            )
+        )
+        val fallback = listOf(
+            GithubMirror("official", "GitHub", null),
+            GithubMirror("blocked", "blocked", "https://blocked/"),
+            GithubMirror("fast", "fast", "https://fast/"),
+            GithubMirror("slow", "slow", "https://slow/")
+        )
+        assertEquals(
+            listOf("fast", "slow", "official", "blocked"),
+            GithubSourceRankingPolicy.ordered(ranking, fallback).map { it.key }
+        )
     }
 
     @Test
@@ -68,8 +97,9 @@ class GithubUpdateSourceTest {
         assertEquals(api, GithubMirrors.official.rewrite(api))
         assertEquals(release, GithubMirrors.official.rewrite(release))
         val mirror = GithubMirrors.byKey("gh-proxy.com")!!
-        assertEquals("https://gh-proxy.com/$api", mirror.rewrite(api))
         assertEquals("https://gh-proxy.com/$release", mirror.rewrite(release))
+        assertFalse(GithubMirrors.canAccelerate(api))
+        assertTrue(GithubMirrors.canAccelerate(release))
         assertFalse(GithubMirrors.mirrors.any { it.prefix.isNullOrBlank() })
         assertEquals(GithubMirrors.all.size, GithubMirrors.all.map { it.key }.toSet().size)
     }
@@ -93,13 +123,18 @@ class GithubUpdateSourceTest {
         }
         http.createContext("/html") { exchange ->
             exchange.responseHeaders.set("Content-Type", "text/html; charset=utf-8")
-            exchange.sendResponseHeaders(200, html.size.toLong())
+            exchange.sendResponseHeaders(206, html.size.toLong())
             exchange.responseBody.use { it.write(html) }
         }
         http.createContext("/not-zip") { exchange ->
             exchange.responseHeaders.set("Content-Type", "application/octet-stream")
-            exchange.sendResponseHeaders(200, notZip.size.toLong())
+            exchange.sendResponseHeaders(206, notZip.size.toLong())
             exchange.responseBody.use { it.write(notZip) }
+        }
+        http.createContext("/no-range") { exchange ->
+            exchange.responseHeaders.set("Content-Type", "application/octet-stream")
+            exchange.sendResponseHeaders(200, valid.size.toLong())
+            exchange.responseBody.use { it.write(valid) }
         }
         http.createContext("/forbidden") { exchange ->
             exchange.sendResponseHeaders(403, 0)
@@ -113,6 +148,7 @@ class GithubUpdateSourceTest {
                 "valid" to "$base/valid",
                 "html" to "$base/html",
                 "not_zip" to "$base/not-zip",
+                "no_range" to "$base/no-range",
                 "forbidden" to "$base/forbidden"
             ),
             timeoutMs = 3_000,
@@ -122,6 +158,7 @@ class GithubUpdateSourceTest {
         assertTrue(ok.error == null)
         assertTrue((ok.speedBytesPerSec ?: 0L) > 0L)
         assertTrue(results.getValue("html").error.orEmpty().contains("text/html"))
+        assertTrue(results.getValue("no_range").error.orEmpty().contains("Range support"))
         assertEquals("HTTP 403", results.getValue("forbidden").error)
         assertEquals("Unexpected content", results.getValue("not_zip").error)
     }
