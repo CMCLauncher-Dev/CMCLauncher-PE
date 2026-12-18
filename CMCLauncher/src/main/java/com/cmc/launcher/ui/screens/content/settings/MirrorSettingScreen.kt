@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.cmc.launcher.game.control.fclconvert.FclLayoutImporter
+import com.cmc.launcher.game.update.GithubMirrorProbe
+import com.cmc.launcher.game.update.GithubMirrors
 import com.movtery.layer_controller.layout.loadLayoutFromFileUncheck
 import java.io.File
 import kotlinx.coroutines.withContext
@@ -99,6 +101,7 @@ fun MirrorSettingScreen(
         ) {
             item { OrientationSection() }
             item { MirrorSection() }
+            item { GithubSection() }
             item { DownloadSection() }
             item { PaletteSection() }
             item { BackgroundSection() }
@@ -164,6 +167,57 @@ private fun MirrorSection() {
             selected = current == MirrorSourceType.OFFICIAL
         ) {
             AllSettings.gameDownloadSource.save(MirrorSourceType.OFFICIAL)
+        }
+    }
+}
+
+@Composable
+private fun GithubSection() {
+    val current = AllSettings.githubDownloadSource.state
+    val autoSpeedTest = AllSettings.githubAutoSpeedTest.state
+    CmcSection(
+        title = stringResource(R.string.pe_github_section_title),
+        caption = stringResource(R.string.pe_github_section_caption)
+    )
+    CmcPanel {
+        CmcRadioRow(
+            text = stringResource(R.string.pe_github_auto_title),
+            selected = current == GithubMirrors.AUTO_KEY,
+            onClick = {
+                AllSettings.githubDownloadSource.save(GithubMirrors.AUTO_KEY)
+                GithubMirrorProbe.invalidate()
+            }
+        )
+        CmcDivider(modifier = Modifier.padding(horizontal = Space.xs))
+        CmcSwitchRow(
+            title = stringResource(R.string.pe_github_auto_speed_test_title),
+            summary = stringResource(R.string.pe_github_auto_speed_test_summary),
+            checked = autoSpeedTest,
+            enabled = current == GithubMirrors.AUTO_KEY,
+            onCheckedChange = {
+                AllSettings.githubAutoSpeedTest.save(it)
+                GithubMirrorProbe.invalidate()
+            }
+        )
+        CmcDivider(modifier = Modifier.padding(horizontal = Space.xs))
+        CmcRadioRow(
+            text = stringResource(R.string.pe_github_official_title),
+            selected = current == GithubMirrors.OFFICIAL_KEY,
+            onClick = {
+                AllSettings.githubDownloadSource.save(GithubMirrors.OFFICIAL_KEY)
+                GithubMirrorProbe.invalidate()
+            }
+        )
+        GithubMirrors.mirrors.forEach { mirror ->
+            CmcDivider(modifier = Modifier.padding(horizontal = Space.xs))
+            CmcRadioRow(
+                text = mirror.displayName,
+                selected = current == mirror.key,
+                onClick = {
+                    AllSettings.githubDownloadSource.save(mirror.key)
+                    GithubMirrorProbe.invalidate()
+                }
+            )
         }
     }
 }

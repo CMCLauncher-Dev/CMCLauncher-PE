@@ -42,6 +42,12 @@
     <string name="pe_mirror_official_caption">直連原始分發伺服器</string>
     <string name="pe_mirror_in_use">使用中</string>
     <string name="pe_mirror_switch">切換</string>
+    <string name="pe_github_section_title">GitHub 下載源</string>
+    <string name="pe_github_section_caption">啟動器更新檢查與 APK 下載使用的 GitHub 線路</string>
+    <string name="pe_github_auto_title">自動選擇（測速）</string>
+    <string name="pe_github_official_title">GitHub 官方源</string>
+    <string name="pe_github_auto_speed_test_title">下載前自動測速</string>
+    <string name="pe_github_auto_speed_test_summary">下載固定小檔案並選擇最快線路；關閉後按預設順序逐個嘗試</string>
     <string name="pe_palette_section_title">配色</string>
     <string name="pe_palette_section_caption">主題色板與自定義種子色</string>
     <string name="pe_palette_builtin">內建色板</string>
@@ -318,6 +324,8 @@
     <string name="pe_update_dialog_title">正在下載更新 %1$s</string>
     <string name="pe_update_progress">%1$s / %2$s</string>
     <string name="pe_update_progress_unknown">已下載 %1$s</string>
+    <string name="pe_update_selecting_source">正在檢測下載源…</string>
+    <string name="pe_update_source">下載源：%s</string>
     <string name="pe_update_done_title">更新已下載</string>
     <string name="pe_update_done_detail">檔案大小 %1$s，接下來會開啟安裝器。</string>
     <string name="pe_update_save_to_download">另存到下載目錄</string>

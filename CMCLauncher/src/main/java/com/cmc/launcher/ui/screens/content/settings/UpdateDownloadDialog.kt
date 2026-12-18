@@ -116,22 +116,37 @@ internal fun UpdateDownloadDialog(
             when (val current = state) {
                 is UpdateDownloadState.Running -> {
                     StaticProgressIndicator()
-                    Text(
-                        text = if (current.release.apkSize > 0L) {
-                            stringResource(
-                                R.string.pe_update_progress,
-                                formatMegabytes(current.downloaded),
-                                formatMegabytes(current.release.apkSize)
+                    if (current.selectingSource) {
+                        Text(
+                            text = stringResource(R.string.pe_update_selecting_source),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Text(
+                            text = if (current.release.apkSize > 0L) {
+                                stringResource(
+                                    R.string.pe_update_progress,
+                                    formatMegabytes(current.downloaded),
+                                    formatMegabytes(current.release.apkSize)
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.pe_update_progress_unknown,
+                                    formatMegabytes(current.downloaded)
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        current.sourceKey?.let { source ->
+                            Text(
+                                text = stringResource(R.string.pe_update_source, source),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        } else {
-                            stringResource(
-                                R.string.pe_update_progress_unknown,
-                                formatMegabytes(current.downloaded)
-                            )
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                        }
+                    }
                 }
                 is UpdateDownloadState.Done -> {
                     Text(

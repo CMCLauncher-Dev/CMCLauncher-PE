@@ -9,11 +9,12 @@ class DownloadRequest(
     val sha1: String? = null,
 
     val expectedSize: Long = -1L,
-
-    val tag: Any? = null
+    val tag: Any? = null,
+    val retry: Int = 5
 ) {
     init {
         require(urls.isNotEmpty()) { "Download requires at least one url" }
+        require(retry > 0) { "Download retry count must be greater than 0" }
     }
 
     override fun toString(): String = targetFile.name

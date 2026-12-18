@@ -1,6 +1,7 @@
 package com.cmc.launcher.game.update
-
 import com.cmc.launcher.setting.enums.UpdateChannel
+import com.cmc.launcher.utils.logging.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -29,7 +30,8 @@ data class UpdateRelease(
     val apkUrl: String?,
     val apkSize: Long,
     val prerelease: Boolean,
-    val publishedAt: Long
+    val publishedAt: Long,
+    val apkSha256: String? = null
 )
 
 /**
@@ -73,29 +75,50 @@ object UpdateChecker {
      */
     suspend fun latest(channel: UpdateChannel, preferLite: Boolean): UpdateRelease? =
         withContext(Dispatchers.IO) {
-            val connection = URL(RELEASES_URL).openConnection() as HttpURLConnection
-            connection.connectTimeout = 15_000
-            connection.readTimeout = 15_000
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "CMCLauncher")
-            try {
-                if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
-                val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-                var best: UpdateRelease? = null
-                for (index in 0 until releases.length()) {
-                    val release = releases.getJSONObject(index)
-                    if (release.optBoolean("draft")) continue
-                    val prerelease = release.optBoolean("prerelease")
-                    if (channel == UpdateChannel.STABLE && prerelease) continue
-                    val parsed = parse(release, prerelease, preferLite) ?: continue
-                    if (best == null || isBetterCandidate(parsed, best, channel)) {
-                        best = parsed
-                    }
+            val sources = GithubMirrorSelector.sourcesFor(RELEASES_URL)
+            var firstError: Throwable? = null
+            for (source in sources) {
+                val connection = try {
+                    URL(source.rewrite(RELEASES_URL)).openConnection() as HttpURLConnection
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    firstError = firstError ?: error
+                    continue
                 }
-                best
-            } finally {
-                connection.disconnect()
+                connection.connectTimeout = 8_000
+                connection.readTimeout = 8_000
+                connection.setRequestProperty("Accept", "application/vnd.github+json")
+                connection.setRequestProperty("User-Agent", "CMCLauncher")
+                try {
+                    if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                        firstError = firstError ?: IllegalStateException("HTTP ${connection.responseCode}")
+                        continue
+                    }
+                    val releases = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
+                    var best: UpdateRelease? = null
+                    for (index in 0 until releases.length()) {
+                        val release = releases.getJSONObject(index)
+                        if (release.optBoolean("draft")) continue
+                        val prerelease = release.optBoolean("prerelease")
+                        if (channel == UpdateChannel.STABLE && prerelease) continue
+                        val parsed = parse(release, prerelease, preferLite) ?: continue
+                        if (best == null || isBetterCandidate(parsed, best, channel)) {
+                            best = parsed
+                        }
+                    }
+                    return@withContext best
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    firstError = firstError ?: error
+                    Logger.debug("UpdateChecker", "Update source ${source.key} failed", error)
+                } finally {
+                    connection.disconnect()
+                }
             }
+            firstError?.let { Logger.warning("UpdateChecker", "All GitHub update sources failed", it) }
+            null
         }
 
     /**
@@ -137,8 +160,18 @@ object UpdateChecker {
             prerelease = prerelease,
             publishedAt = runCatching {
                 Instant.parse(release.optString("published_at")).toEpochMilli()
-            }.getOrDefault(0L)
+            }.getOrDefault(0L),
+            apkSha256 = parseAssetSha256(asset.optString("digest"))
         )
+    }
+
+    fun parseAssetSha256(digest: String?): String? {
+        val value = digest?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        if (!value.startsWith("sha256:", ignoreCase = true)) return null
+        val hex = value.substring("sha256:".length).trim()
+        val valid = hex.length == 64 && hex.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' }
+        return if (valid) hex.lowercase() else null
     }
 
     /**

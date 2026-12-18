@@ -9,6 +9,7 @@ import com.movtery.layer_controller.utils.snap.SnapMode
 import com.cmc.launcher.BuildKeys
 import com.cmc.launcher.game.download.addon.platform.Platform
 import com.cmc.launcher.game.path.GamePathManager
+import com.cmc.launcher.game.update.GithubMirrors
 import com.cmc.launcher.game.version.installed.GraphicsApi
 import com.cmc.launcher.setting.enums.ActionMenuSide
 import com.cmc.launcher.setting.enums.AppLanguage
@@ -97,8 +98,9 @@ object AllSettings : SettingsRegistry() {
     val downloadSpeedLimitKbps = intSetting("downloadSpeedLimitKbps", 0, 0..10240)
 
     val updateChannel = enumSetting("updateChannel", UpdateChannel.STABLE)
-
     val autoCheckUpdate = boolSetting("autoCheckUpdate", true)
+    val githubDownloadSource = stringSetting("githubDownloadSource", GithubMirrors.AUTO_KEY)
+    val githubAutoSpeedTest = boolSetting("githubAutoSpeedTest", true)
 
     val downloadCleanupAfterInstall = boolSetting("downloadCleanupAfterInstall", true)
 

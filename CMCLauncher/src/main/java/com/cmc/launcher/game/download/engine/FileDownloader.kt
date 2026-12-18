@@ -11,6 +11,7 @@ class FileDownloader(
             urls = request.urls,
             targetFile = request.targetFile,
             sha1 = request.sha1,
+            retry = request.retry,
             expectedSize = request.expectedSize,
             threads = AllSettings.downloadThreads.state,
             onBytes = stats::addBytes
