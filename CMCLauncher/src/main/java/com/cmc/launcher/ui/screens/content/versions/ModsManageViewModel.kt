@@ -196,17 +196,7 @@ internal class ModsManageViewModel(
                 ?.filterMods(nameFilter, stateFilter, context)
                 ?.let { mods ->
 
-                    val entries = mods.map { mod ->
-                        val file = mod.localMod.file
-                        mod to ModsSortKey(
-                            name = file.name,
-                            lowercaseName = file.name.lowercase(Locale.ROOT),
-                            lastModified = file.lastModified()
-                        )
-                    }
-                    entries
-                        .sortedWith(compareBy(modsComparator(sortByEnum, isAscending)) { it.second })
-                        .map { (mod, _) -> mod }
+                    sortModFiles(mods, sortByEnum, isAscending) { it.localMod.file }
                 }
             if (!isActive) return@launch
             filteredMods = result
@@ -290,22 +280,27 @@ internal class ModsManageViewModel(
 
 private const val MAX_CONCURRENT_MOD_LOADS = 8
 
-private data class ModsSortKey(
-
-    val name: String,
-
-    val lowercaseName: String,
-    val lastModified: Long
-)
-
-private fun modsComparator(sortByEnum: SortByEnum, isAscending: Boolean): Comparator<ModsSortKey> {
-    val comparator: Comparator<ModsSortKey> = when (sortByEnum) {
-        SortByEnum.FileName -> compareBy({ it.lowercaseName }, { it.name })
-        SortByEnum.FileModifiedTime -> compareByDescending { it.lastModified }
-        else -> error("This sorting method is not supported: $sortByEnum")
+internal fun <T> sortModFiles(
+    mods: List<T>,
+    sortBy: SortByEnum,
+    isAscending: Boolean,
+    fileOf: (T) -> File
+): List<T> = when (sortBy) {
+    SortByEnum.FileName -> {
+        val comparator = compareBy<Pair<String, String>>({ it.first }, { it.second })
+        val order = if (isAscending) comparator else comparator.reversed()
+        mods.map { mod ->
+            val name = fileOf(mod).name
+            mod to (name.lowercase(Locale.ROOT) to name)
+        }.sortedWith(compareBy(order) { it.second }).map { it.first }
     }
-
-    return if (isAscending) comparator else comparator.reversed()
+    SortByEnum.FileModifiedTime -> {
+        val order = if (isAscending) compareByDescending<Pair<T, Long>> { it.second }
+        else compareBy<Pair<T, Long>> { it.second }
+        mods.map { mod -> mod to fileOf(mod).lastModified() }
+            .sortedWith(order).map { it.first }
+    }
+    else -> error("This sorting method is not supported: $sortBy")
 }
 
 internal class ModsUpdaterViewModel(
