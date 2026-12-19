@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.cmc.launcher.R
@@ -230,7 +231,7 @@ class SplashActivity : BaseAppCompatActivity() {
         val uri: Uri? = when (source.action) {
             Intent.ACTION_SEND -> {
                 source.clipData?.getItemAt(0)?.uri
-                    ?: source.getParcelableExtra(Intent.EXTRA_STREAM)
+                    ?: IntentCompat.getParcelableExtra(source, Intent.EXTRA_STREAM, Uri::class.java)
             }
             Intent.ACTION_VIEW -> source.data
             else -> null

@@ -16,7 +16,7 @@ import android.system.ErrnoException;
 import android.system.Os;
 import android.system.StructStat;
 import android.webkit.MimeTypeMap;
-
+import androidx.core.os.BundleCompat;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -318,7 +318,7 @@ public class FolderProvider extends DocumentsProvider {
         }
         Bundle out = new Bundle();
         try {
-            Uri uri = extras.getParcelable("uri");
+            Uri uri = BundleCompat.getParcelable(extras, "uri", Uri.class);
             List<String> pathSegments = uri.getPathSegments();
             String documentId = pathSegments.size() >= 4 ? pathSegments.get(3) : pathSegments.get(1);
             switch (method) {

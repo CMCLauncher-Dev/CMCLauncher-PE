@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.os.Message
 import android.os.Messenger
 import android.os.Parcelable
+import androidx.core.os.BundleCompat
 import kotlinx.parcelize.Parcelize
 import java.util.UUID
 
@@ -50,7 +51,7 @@ data class FileManagerEvent(
             if (message.what != MSG_EVENT) return null
             val data = message.data ?: return null
             data.classLoader = FileManagerEvent::class.java.classLoader
-            return data.getParcelable(KEY_EVENT)
+            return BundleCompat.getParcelable(data, KEY_EVENT, FileManagerEvent::class.java)
         }
 
         const val MSG_REGISTER_CLIENT = 1

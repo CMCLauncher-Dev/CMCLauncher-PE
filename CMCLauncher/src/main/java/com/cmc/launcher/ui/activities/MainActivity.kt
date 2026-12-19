@@ -3,7 +3,6 @@ package com.cmc.launcher.ui.activities
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -11,6 +10,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.core.content.IntentCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.ComposeView
@@ -605,12 +605,7 @@ class MainActivity : BaseAppCompatActivity() {
     }
 
     private fun handleModpackImport(intent: Intent): Boolean {
-        val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(EXTRA_IMPORT_URI, Uri::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(EXTRA_IMPORT_URI)
-        }
+        val uri: Uri? = IntentCompat.getParcelableExtra(intent, EXTRA_IMPORT_URI, Uri::class.java)
         if (uri != null) {
             modpackImportViewModel.import(
                 context = this@MainActivity,
@@ -631,12 +626,7 @@ class MainActivity : BaseAppCompatActivity() {
     }
 
     private fun handleControlsImport(intent: Intent): Boolean {
-        val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(EXTRA_IMPORT_URI, Uri::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(EXTRA_IMPORT_URI)
-        }
+        val uri: Uri? = IntentCompat.getParcelableExtra(intent, EXTRA_IMPORT_URI, Uri::class.java)
         if (uri != null) {
             importControlFiles(listOf(uri))
         }
