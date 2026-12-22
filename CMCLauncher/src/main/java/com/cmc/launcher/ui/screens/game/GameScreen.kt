@@ -81,6 +81,8 @@ import com.cmc.launcher.ui.control.gyroscope.isGyroscopeAvailable
 import com.cmc.launcher.ui.control.hotbarPercentage
 import com.cmc.launcher.ui.control.input.TextInputMode
 import com.cmc.launcher.ui.control.mouse.SwitchableMouseLayout
+import com.cmc.launcher.ui.screens.game.elements.AddQuickKeyOperation
+import com.cmc.launcher.ui.screens.game.elements.AddQuickKeyState
 import com.cmc.launcher.ui.screens.game.elements.DraggableGameBall
 import com.cmc.launcher.ui.screens.game.elements.ForceCloseOperation
 import com.cmc.launcher.ui.screens.game.elements.GameMenuSubscreen
@@ -134,6 +136,8 @@ private class GameViewModel(
     var sendKeycodeState by mutableStateOf<SendKeycodeState>(SendKeycodeState.None)
 
     var replacementControlState by mutableStateOf<ReplacementControlState>(ReplacementControlState.None)
+
+    var addQuickKeyState by mutableStateOf<AddQuickKeyState>(AddQuickKeyState.None)
 
     var moveOnlyPointers = mutableSetOf<PointerId>()
 
@@ -552,6 +556,17 @@ fun GameScreen(
         replacementControl = { viewModel.replaceControlLayout(it) }
     )
 
+    AddQuickKeyOperation(
+        operation = viewModel.addQuickKeyState,
+        onChange = { viewModel.addQuickKeyState = it },
+        layout = viewModel.observableLayout,
+        targetFile = viewModel.currentControlFile,
+        lifecycleScope = viewModel.viewModelScope,
+        onShowToast = { text, duration ->
+            eventViewModel.sendToast(text, duration)
+        }
+    )
+
     TerracottaOperation(
         viewModel = terracottaViewModel,
         onShowToast = { text, duration ->
@@ -694,6 +709,7 @@ fun GameScreen(
             },
             onSendKeycode = { viewModel.sendKeycodeState = SendKeycodeState.ShowDialog },
             onReplacementControl = { viewModel.replacementControlState = ReplacementControlState.Show },
+            onAddQuickKey = { viewModel.addQuickKeyState = AddQuickKeyState.ShowDialog },
             onEditLayout = {
                 viewModel.startControlEditor(
                     editorVM = editorViewModel

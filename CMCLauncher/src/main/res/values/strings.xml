@@ -781,6 +781,10 @@
     <string name="game_menu_option_send_keycode">Send Keycode</string>
     <!-- Button in the in-game menu to change the control layout; also the title of the layout chooser dialog -->
     <string name="game_menu_option_replacement_control">Replace Control Layout</string>
+    <!-- Button in the in-game menu to quickly add a shortcut key to the current control layout -->
+    <string name="game_menu_option_add_quick_key">Add Quick Key</string>
+    <!-- Toast shown after a shortcut key has been added to the current control layout -->
+    <string name="game_menu_option_add_quick_key_toast">Added key %1$s</string>
     <!-- Selector in the in-game menu for how the hotbar size and position are determined -->
     <!-- Hotbar positioning option in the in-game menu, detected automatically and possibly inaccurate -->
     <string name="game_menu_option_hotbar_rule_auto">Adaptive (May Be Inaccurate)</string>

@@ -66,6 +66,7 @@ fun GameMenuSubscreen(
     onInputMethod: () -> Unit,
     onSendKeycode: () -> Unit,
     onReplacementControl: () -> Unit,
+    onAddQuickKey: () -> Unit,
     onEditLayout: () -> Unit,
     onShowToast: (AndroidStringText, Int) -> Unit
 ) {
@@ -134,6 +135,7 @@ fun GameMenuSubscreen(
                         onInputMethod = onInputMethod,
                         onSendKeycode = onSendKeycode,
                         onReplacementControl = onReplacementControl,
+                        onAddQuickKey = onAddQuickKey,
                         onEditLayout = onEditLayout,
                         closeScreen = closeScreen,
                         onShowToast = onShowToast
@@ -172,6 +174,7 @@ private fun GameMenuContent(
     onInputMethod: () -> Unit,
     onSendKeycode: () -> Unit,
     onReplacementControl: () -> Unit,
+    onAddQuickKey: () -> Unit,
     onEditLayout: () -> Unit,
     closeScreen: () -> Unit,
     onShowToast: (AndroidStringText, Int) -> Unit,
@@ -223,6 +226,18 @@ private fun GameMenuContent(
                 currentItem = AllSettings.mouseControlMode.state,
                 onItemChange = { mode -> AllSettings.mouseControlMode.save(mode) },
                 getItemText = { stringResource(it.nameRes) },
+                color = container,
+                contentColor = content
+            )
+        }
+        item {
+            MenuTextButton(
+                modifier = Modifier.fillMaxWidth(),
+                text = stringResource(R.string.game_menu_option_add_quick_key),
+                onClick = {
+                    onAddQuickKey()
+                    closeScreen()
+                },
                 color = container,
                 contentColor = content
             )
