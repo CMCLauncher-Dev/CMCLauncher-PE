@@ -39,9 +39,9 @@
     },
     {
       "path": "CMCLauncher/libs/lwjgl-3.4.1-natives-release.aar",
-      "size": 16567974,
-      "sha256": "6324e76c4fcc26712053f86a2e1a6b75f112b3a69c10053d7673c40d33c741c5",
-      "url": "https://github.com/CMCLauncher-Dev/CMCLauncher-PE/releases/download/deps-v1/6324e76c4fcc-lwjgl-3.4.1-natives-release.aar"
+      "size": 17119989,
+      "sha256": "5a8c40b5b94525385a90b64eaac1df83bc12efcb89ddcfa6bd4b967b85a89ffb",
+      "url": "https://github.com/CMCLauncher-Dev/CMCLauncher-PE/releases/download/deps-v1/5a8c40b5b945-lwjgl-3.4.1-natives-release.aar"
     },
     {
       "path": "CMCLauncher/libs/openal-soft-release.aar",

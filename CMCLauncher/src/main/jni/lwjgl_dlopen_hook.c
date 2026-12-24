@@ -43,7 +43,6 @@
 #include <environ/environ.h>
 
 #include <dlfcn.h>
-#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -81,30 +80,6 @@ static jlong ndlopen_bugfix(__attribute__((unused)) JNIEnv *env,
     return (jlong) dlopen(filename, mode);
 }
 
-static const char* spv_software_version_string(void) {
-    return "2025.1";
-}
-
-static const char* spv_software_version_details_string(void) {
-    return "SPIRV-Tools v2025.1";
-}
-
-static jlong ndlsym_bugfix(__attribute__((unused)) JNIEnv *env,
-                           __attribute__((unused)) jclass class,
-                           jlong handle,
-                           jlong name_ptr) {
-    const char* name = (const char*) (uintptr_t) name_ptr;
-    if(name != NULL) {
-        if(strcmp(name, "spvSoftwareVersionString") == 0) {
-            return (jlong) (uintptr_t) &spv_software_version_string;
-        }
-        if(strcmp(name, "spvSoftwareVersionDetailsString") == 0) {
-            return (jlong) (uintptr_t) &spv_software_version_details_string;
-        }
-    }
-    return (jlong) (uintptr_t) dlsym((void*) (uintptr_t) handle, name);
-}
-
 /**
  * Install the LWJGL dlopen hook:
  * Replaces LWJGL's ndlopen native method via RegisterNatives to implement linker
@@ -123,10 +98,9 @@ void installLwjglDlopenHook() {
         return;
     }
     JNINativeMethod ndlopenMethod[] = {
-        {"ndlopen", "(JI)J", &ndlopen_bugfix},
-        {"ndlsym", "(JJ)J", &ndlsym_bugfix}
+            {"ndlopen", "(JI)J", &ndlopen_bugfix}
     };
-    if((*env)->RegisterNatives(env, dynamicLinkLoader, ndlopenMethod, 2) != 0) {
+    if((*env)->RegisterNatives(env, dynamicLinkLoader, ndlopenMethod, 1) != 0) {
         __android_log_print(ANDROID_LOG_ERROR, "LwjglLinkerHook", "Failed to register the hooked method");
         (*env)->ExceptionClear(env);
     }
