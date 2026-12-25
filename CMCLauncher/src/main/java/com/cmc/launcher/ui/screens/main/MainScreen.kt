@@ -291,14 +291,14 @@ private fun TopBar(
             modifier = Modifier.background(launcherChromeColor())
                 .backgroundGlass(AllSettings.backgroundBlur.state, cardColor())
         ) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.sm),
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Space.sm),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (showBack) {
                     IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.generic_back), Modifier.size(22.dp))
+                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.generic_back), Modifier.size(20.dp))
                     }
                 } else {
-                    Image(painterResource(R.drawable.pe_launcher_mark), null, Modifier.padding(horizontal = Space.sm).size(28.dp))
+                    Image(painterResource(R.drawable.pe_launcher_mark), null, Modifier.padding(horizontal = Space.sm).size(24.dp))
                 }
                 Column(Modifier.weight(1f).padding(horizontal = Space.xs, vertical = Space.sm)) {
                     if (title == null) Text(BuildKeys.LAUNCHER_NAME, style = MaterialTheme.typography.titleLarge,
@@ -310,14 +310,14 @@ private fun TopBar(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (!showBack) IconButton(onClick = onDownload) {
-                    Icon(painterResource(R.drawable.ic_download_2_outlined), stringResource(R.string.generic_download), Modifier.size(24.dp))
+                    Icon(painterResource(R.drawable.ic_download_2_outlined), stringResource(R.string.generic_download), Modifier.size(22.dp))
                 }
                 if (taskRunning) IconButton(onClick = onTasks) {
                     Icon(painterResource(R.drawable.ic_assignment_filled), stringResource(R.string.main_task_menu),
-                        Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+                        Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.generic_more), Modifier.size(22.dp))
+                    Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.generic_more), Modifier.size(20.dp))
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
@@ -357,12 +357,12 @@ private fun BottomNav(destinations: List<NavDestination>) {
                 destinations.forEach { destination ->
                     Column(Modifier.weight(1f).clip(FieldShape)
                         .selectable(selected = destination.selected, role = Role.Tab, interactionSource = null, indication = com.cmc.launcher.ui.kit.ImmediateIndication,
-                            onClick = { if (!destination.selected) destination.onClick() }).heightIn(min = 54.dp).padding(vertical = Space.xs),
+                            onClick = { if (!destination.selected) destination.onClick() }).heightIn(min = 48.dp).padding(vertical = Space.xs),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xxs, Alignment.CenterVertically)) {
                         Box(Modifier.clip(PillShape)
                             .background(if (destination.selected) colors.primaryContainer else Color.Transparent)
-                            .padding(horizontal = 16.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-                            Icon(painterResource(destination.icon), null, Modifier.size(21.dp),
+                            .padding(horizontal = 14.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(destination.icon), null, Modifier.size(19.dp),
                                 tint = if (destination.selected) colors.onPrimaryContainer else colors.onSurfaceVariant)
                         }
                         Text(destination.title, style = MaterialTheme.typography.labelSmall,

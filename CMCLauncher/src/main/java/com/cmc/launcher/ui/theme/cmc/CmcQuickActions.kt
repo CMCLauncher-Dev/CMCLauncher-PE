@@ -67,13 +67,13 @@ fun CmcQuickActionCard(action: CmcAction, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .clickable(role = Role.Button, onClick = action.onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = Space.xs, vertical = Space.sm),
-        verticalArrangement = Arrangement.spacedBy(Space.xs, Alignment.CenterVertically),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = Space.xs, vertical = Space.xs),
+        verticalArrangement = Arrangement.spacedBy(Space.xxs, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         action.iconRes?.let {
-            Icon(painterResource(it), contentDescription = null, modifier = Modifier.size(20.dp),
+            Icon(painterResource(it), contentDescription = null, modifier = Modifier.size(18.dp),
                 tint = action.accent.takeOrElse { scheme.onSurfaceVariant })
         }
         Text(action.label, style = MaterialTheme.typography.labelLarge, color = scheme.onSurface,

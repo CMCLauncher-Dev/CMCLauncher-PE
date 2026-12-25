@@ -15,4 +15,4 @@ class CardState(
     val sizeClass: CardSize = deriveSizeClass(spanWidth, spanHeight, columns)
 }
 
-val CardSpacing: Dp = 6.dp
+val CardSpacing: Dp = 4.dp

@@ -85,10 +85,10 @@ internal fun LaunchDock(
             Row(Modifier.fillMaxWidth().clip(FieldShape).background(launcherInsetColor())
                 .backgroundGlass(AllSettings.backgroundBlur.state, launcherInsetColor().copy(alpha = 0.4f))
                 .clickable(role = Role.Button, interactionSource = null, indication = com.cmc.launcher.ui.kit.ImmediateIndication, onClick = accounts)
-                .heightIn(min = 54.dp).padding(horizontal = Space.md, vertical = Space.sm),
+                .heightIn(min = 48.dp).padding(horizontal = Space.md, vertical = Space.sm),
                 horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
-                if (account != null) PlayerFace(account = account, avatarSize = 30.dp)
-                else Icon(painterResource(R.drawable.ic_person_outlined), null, Modifier.size(30.dp), tint = colors.onSurface)
+                if (account != null) PlayerFace(account = account, avatarSize = 26.dp)
+                else Icon(painterResource(R.drawable.ic_person_outlined), null, Modifier.size(26.dp), tint = colors.onSurface)
                 Column(Modifier.weight(1f)) {
                     Text(account?.username ?: stringResource(R.string.page_title_account_list),
                         style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -100,9 +100,9 @@ internal fun LaunchDock(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clip(FieldShape)
                     .clickable(enabled = !refreshing, role = Role.Button, interactionSource = null, indication = com.cmc.launcher.ui.kit.ImmediateIndication, onClick = choose)
-                    .heightIn(min = 54.dp).padding(horizontal = Space.sm, vertical = Space.xs),
+                    .heightIn(min = 48.dp).padding(horizontal = Space.sm, vertical = Space.xs),
                     horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    VersionIconImage(version, Modifier.size(32.dp))
+                    VersionIconImage(version, Modifier.size(28.dp))
                     Column(Modifier.weight(1f)) {
                         Text(when {
                             refreshing -> stringResource(R.string.pe_home_scanning)

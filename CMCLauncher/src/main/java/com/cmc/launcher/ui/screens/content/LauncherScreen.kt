@@ -114,7 +114,7 @@ fun LauncherScreen(
                 Row(Modifier.fillMaxSize().padding(top = Space.sm, bottom = Space.sm),
                     horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
                     HomeGrid(grid, true, Modifier.weight(1f), header = header, emptyContent = { EmptyHomeCards() })
-                    Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) { dock() }
+                    Column(Modifier.width(260.dp).verticalScroll(rememberScrollState())) { dock() }
                 }
             } else {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -147,9 +147,9 @@ private fun HomeShortcut(title: String, icon: Int, open: () -> Unit, modifier: M
             .background(launcherPanelColor())
             .backgroundGlass(AllSettings.backgroundBlur.state, cardColor())
             .clickable(role = Role.Button, interactionSource = null, indication = com.cmc.launcher.ui.kit.ImmediateIndication, onClick = open)
-            .heightIn(min = 96.dp).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-            Box(Modifier.size(36.dp).clip(FieldShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), null, Modifier.size(23.dp), tint = colors.onPrimaryContainer)
+            .heightIn(min = 78.dp).padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Box(Modifier.size(30.dp).clip(FieldShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), null, Modifier.size(19.dp), tint = colors.onPrimaryContainer)
             }
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

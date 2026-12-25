@@ -5,28 +5,28 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 object Space {
-    val xxs: Dp = 2.dp
-    val xs: Dp = 4.dp
-    val sm: Dp = 8.dp
-    val md: Dp = 12.dp
-    val lg: Dp = 16.dp
-    val xl: Dp = 24.dp
-    val xxl: Dp = 32.dp
-    val xxxl: Dp = 48.dp
+    val xxs: Dp = 1.dp
+    val xs: Dp = 3.dp
+    val sm: Dp = 6.dp
+    val md: Dp = 9.dp
+    val lg: Dp = 12.dp
+    val xl: Dp = 18.dp
+    val xxl: Dp = 24.dp
+    val xxxl: Dp = 36.dp
 
-    val screenH: Dp = 16.dp
-    val screenV: Dp = 12.dp
-    val sectionGap: Dp = 20.dp
-    val cardInner: Dp = 14.dp
-    val rowGap: Dp = 10.dp
+    val screenH: Dp = 12.dp
+    val screenV: Dp = 9.dp
+    val sectionGap: Dp = 14.dp
+    val cardInner: Dp = 10.dp
+    val rowGap: Dp = 7.dp
 }
 
 object Radius {
-    val tiny: Dp = 6.dp
-    val small: Dp = 10.dp
-    val medium: Dp = 14.dp
-    val large: Dp = 20.dp
-    val xlarge: Dp = 26.dp
+    val tiny: Dp = 4.dp
+    val small: Dp = 8.dp
+    val medium: Dp = 10.dp
+    val large: Dp = 14.dp
+    val xlarge: Dp = 18.dp
     val pill: Dp = 999.dp
 }
 
@@ -40,15 +40,15 @@ object Alpha {
 }
 
 object Size {
-    val iconXs: Dp = 16.dp
-    val iconSm: Dp = 20.dp
-    val iconMd: Dp = 24.dp
-    val iconLg: Dp = 30.dp
-    val iconXl: Dp = 40.dp
+    val iconXs: Dp = 14.dp
+    val iconSm: Dp = 17.dp
+    val iconMd: Dp = 20.dp
+    val iconLg: Dp = 25.dp
+    val iconXl: Dp = 34.dp
 
-    val touch: Dp = 48.dp
-    val row: Dp = 52.dp
-    val swatch: Dp = 40.dp
+    val touch: Dp = 42.dp
+    val row: Dp = 46.dp
+    val swatch: Dp = 34.dp
     val stroke: Dp = 1.dp
     val strokeBold: Dp = 2.dp
 }

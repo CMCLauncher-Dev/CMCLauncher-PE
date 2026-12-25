@@ -186,12 +186,12 @@ fun HomeGrid(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     systemCards.forEach { systemCard ->
                         key(systemCard.id) {
-                            Box(modifier = Modifier.padding(horizontal = 6.dp)) {
+                            Box(modifier = Modifier.padding(horizontal = 4.dp)) {
                                 systemCard.content()
                             }
                         }
