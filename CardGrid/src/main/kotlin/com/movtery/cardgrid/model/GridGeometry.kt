@@ -4,7 +4,7 @@ import kotlin.math.roundToInt
 
 const val MIN_GRID_COLUMNS = 4
 
-const val DEFAULT_TARGET_CELL_SIZE = 18f
+const val DEFAULT_TARGET_CELL_SIZE = 20f
 
 data class GridGeometry(
     val columns: Int,
