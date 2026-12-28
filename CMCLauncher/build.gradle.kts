@@ -462,3 +462,8 @@ dependencies {
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.ui.test.junit4)
 }
+tasks.configureEach {
+    if (name == "preBuild" || (name.startsWith("merge") && name.endsWith("Assets"))) {
+        dependsOn(":LWJGL:lwjgl-3.3.3:jar", ":LWJGL:lwjgl-3.4.1:jar")
+    }
+}
