@@ -9,34 +9,27 @@ import javax.annotation.Nullable;
 public class GLFWNativeX11 {
     @NativeType("Display *")
     public static long glfwGetX11Display() {
-        throw new UnsupportedOperationException("Not implemented");
+        return 0L;
     }
-
     @NativeType("RRCrtc")
     public static long glfwGetX11Adapter(@NativeType("GLFWmonitor *") long monitor) {
-        throw new UnsupportedOperationException("Not implemented");
+        return 0L;
     }
-
     @NativeType("RROutput")
     public static long glfwGetX11Monitor(@NativeType("GLFWmonitor *") long monitor) {
-        throw new UnsupportedOperationException("Not implemented");
+        return 0L;
     }
-
     @NativeType("Window")
     public static long glfwGetX11Window(@NativeType("GLFWwindow *") long window) {
-        throw new UnsupportedOperationException("Not implemented");
+        return 0L;
     }
-
     public static void glfwSetX11SelectionString(@NativeType("char const *") ByteBuffer string) {
-        throw new UnsupportedOperationException("Not implemented");
     }
-
     public static void glfwSetX11SelectionString(@NativeType("char const *") CharSequence string) {
-        throw new UnsupportedOperationException("Not implemented");
     }
     @Nullable
     @NativeType("char const *")
     public static String glfwGetX11SelectionString() {
-        throw new UnsupportedOperationException("Not implemented");
+        return null;
     }
 }
